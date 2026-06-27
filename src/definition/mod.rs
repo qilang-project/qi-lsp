@@ -103,15 +103,38 @@ fn find_definition(
         }
     }
 
-    // Search in other workspace documents
-    let all_uris = document_manager.get_all_uris();
-    for other_uri in all_uris {
-        if other_uri != uri {
-            if let Some(ast) = document_manager.get_document_ast(&other_uri) {
-                if let Some(location) =
-                    find_definition_in_ast(&word, &other_uri, &ast, document_manager)
-                {
-                    return Some(GotoDefinitionResponse::Scalar(location));
+    // 跨文件（已打开的其它文档）：用文本定位，覆盖编辑器里未保存的改动。
+    for other_uri in document_manager.get_all_uris() {
+        if other_uri == uri {
+            continue;
+        }
+        if let Some(content) = document_manager.get_document_content(&other_uri) {
+            if let Some(hit) = crate::navigation::find_declaration(&content, &word) {
+                if let Ok(url) = other_uri.parse::<Uri>() {
+                    let range = Range {
+                        start: Position { line: hit.line, character: hit.start_char },
+                        end: Position { line: hit.line, character: hit.end_char },
+                    };
+                    return Some(GotoDefinitionResponse::Scalar(Location { uri: url, range }));
+                }
+            }
+        }
+    }
+
+    // 跨文件（磁盘上未打开的文件）：从当前文件所在目录起递归扫工作区 .qi 文件。
+    // 这样在多文件项目里点一个符号能跳到别的模块，哪怕那文件还没在编辑器里打开。
+    // URI 路径要先百分号解码成真实路径（CJK 路径在 LSP 里是 %XX），找到后再编码回 URI。
+    if let Some(fs_path) = crate::navigation::uri_to_fs_path(uri) {
+        let cur = std::path::Path::new(&fs_path);
+        if let Some(dir) = cur.parent() {
+            if let Some((found, hit)) = crate::navigation::find_declaration_in_tree(dir, &word, cur) {
+                let found_uri = crate::navigation::fs_path_to_uri(&found.to_string_lossy());
+                if let Ok(url) = found_uri.parse::<Uri>() {
+                    let range = Range {
+                        start: Position { line: hit.line, character: hit.start_char },
+                        end: Position { line: hit.line, character: hit.end_char },
+                    };
+                    return Some(GotoDefinitionResponse::Scalar(Location { uri: url, range }));
                 }
             }
         }

@@ -4,6 +4,8 @@
 //! 所以 AST 路径的「跳转」永远指向文件开头、悬停拿不到东西。这里直接在文档文本里找声明，
 //! 算出正确的 UTF-16 行列，给跳转/悬停用。等语法补齐 span 后可换回 AST 路径。
 
+use std::path::{Path, PathBuf};
+
 /// Qi 标识符字符：CJK / 字母数字 / 下划线
 fn is_ident_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
@@ -79,6 +81,78 @@ pub fn find_declaration(content: &str, symbol: &str) -> Option<DeclHit> {
                     }
                 }
                 from = after_kw;
+            }
+        }
+    }
+    None
+}
+
+/// file:// URI 的路径部分百分号解码成真实文件系统路径（CJK 路径在 LSP 里是 %XX 编码）。
+/// 对未编码的原始路径也安全（无 % 时原样返回）。
+pub fn uri_to_fs_path(uri: &str) -> Option<String> {
+    let p = uri.strip_prefix("file://")?;
+    let bytes = p.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(b) = u8::from_str_radix(&p[i + 1..i + 3], 16) {
+                out.push(b);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    Some(String::from_utf8_lossy(&out).into_owned())
+}
+
+/// 真实文件系统路径 → file:// URI（非 ASCII 字节百分号编码，保证是合法 URI）。
+pub fn fs_path_to_uri(path: &str) -> String {
+    let mut out = String::from("file://");
+    for &b in path.as_bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'.' | b'_' | b'~' | b':') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{:02X}", b));
+        }
+    }
+    out
+}
+
+/// 跨文件定位：从 `root` 目录起递归扫 `.qi` 文件，找 `symbol` 的声明。
+/// 返回 (文件绝对路径, 命中)。跳过 qi_packages/target/隐藏目录与 `skip`（通常是当前文件）。
+/// 有文件数预算上限，避免在巨大目录里失控。
+pub fn find_declaration_in_tree(root: &Path, symbol: &str, skip: &Path) -> Option<(PathBuf, DeclHit)> {
+    let mut stack = vec![root.to_path_buf()];
+    let mut budget: i32 = 3000;
+    while let Some(dir) = stack.pop() {
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+        for ent in entries.flatten() {
+            let p = ent.path();
+            if p.is_dir() {
+                let name = p
+                    .file_name()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                if name == "qi_packages" || name == "target" || name.starts_with('.') {
+                    continue;
+                }
+                stack.push(p);
+            } else if p.extension().map_or(false, |e| e == "qi") && p != skip {
+                budget -= 1;
+                if budget < 0 {
+                    return None;
+                }
+                if let Ok(content) = std::fs::read_to_string(&p) {
+                    if let Some(hit) = find_declaration(&content, symbol) {
+                        return Some((p, hit));
+                    }
+                }
             }
         }
     }
