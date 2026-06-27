@@ -82,6 +82,20 @@ fn find_definition(
         }
     }
 
+    // 文本定位（可靠路径）：编译器把声明 span 都设成 Default(0,0)，AST 路径只会指向文件开头，
+    // 所以先用文本扫描找声明的真实位置。本文件找不到再去别的文档找。
+    if let Some(content) = document_manager.get_document_content(uri) {
+        if let Some(hit) = crate::navigation::find_declaration(&content, &word) {
+            if let Ok(url) = uri.parse::<Uri>() {
+                let range = Range {
+                    start: Position { line: hit.line, character: hit.start_char },
+                    end: Position { line: hit.line, character: hit.end_char },
+                };
+                return Some(GotoDefinitionResponse::Scalar(Location { uri: url, range }));
+            }
+        }
+    }
+
     // Try to find the definition in the current document's AST
     if let Some(ast) = document_manager.get_document_ast(uri) {
         if let Some(location) = find_definition_in_ast(&word, uri, &ast, document_manager) {

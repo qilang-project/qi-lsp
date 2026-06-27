@@ -62,6 +62,23 @@ fn get_hover_info(
         return Some(type_info);
     }
 
+    // 本地声明（函数/变量/类型/结构体/枚举）：文本定位到声明行作为预览。
+    // （AST span 都是 Default(0,0)，所以走文本扫描，跟跳转同源。）
+    if let Some(content) = document_manager.get_document_content(uri) {
+        if let Some(hit) = crate::navigation::find_declaration(&content, &word) {
+            return Some(Hover {
+                contents: HoverContents::Array(vec![
+                    MarkedString::LanguageString(lsp_types::LanguageString {
+                        language: "qi".to_string(),
+                        value: hit.decl_line,
+                    }),
+                    MarkedString::String(format!("{} `{}`", hit.kind, word)),
+                ]),
+                range: None,
+            });
+        }
+    }
+
     // Check if it's in the AST (function, variable, etc.)
     if let Some(ast) = document_manager.get_document_ast(uri) {
         if let Some(symbol_info) = get_symbol_hover_info(&word, &ast, position) {
