@@ -5,7 +5,7 @@
 
 use dashmap::DashMap;
 use log::{debug, warn};
-use qi_compiler::parser::{Parser, Program, ParseError};
+use qi_compiler::parser::{ParseError, Parser, Program};
 use ropey::Rope;
 use std::sync::Arc;
 
@@ -123,7 +123,9 @@ impl DocumentManager {
 
     /// Get document parse errors if available
     pub fn get_document_errors(&self, uri: &str) -> Option<Arc<Vec<ParseError>>> {
-        self.documents.get(uri).and_then(|doc| doc.parse_errors.clone())
+        self.documents
+            .get(uri)
+            .and_then(|doc| doc.parse_errors.clone())
     }
 
     /// Check if a document is managed
@@ -133,7 +135,10 @@ impl DocumentManager {
 
     /// Get all document URIs
     pub fn get_all_uris(&self) -> Vec<String> {
-        self.documents.iter().map(|entry| entry.key().clone()).collect()
+        self.documents
+            .iter()
+            .map(|entry| entry.key().clone())
+            .collect()
     }
 
     /// Parse content and return AST and errors
@@ -265,7 +270,10 @@ mod tests {
     fn open_close_roundtrip() {
         let (dm, uri) = mgr_with("包 主程序;\n");
         assert!(dm.has_document(&uri));
-        assert_eq!(dm.get_document_content(&uri).as_deref(), Some("包 主程序;\n"));
+        assert_eq!(
+            dm.get_document_content(&uri).as_deref(),
+            Some("包 主程序;\n")
+        );
         dm.close_document(&uri);
         assert!(!dm.has_document(&uri));
     }
@@ -282,7 +290,10 @@ mod tests {
     #[test]
     fn position_offset_roundtrip_ascii() {
         let (dm, uri) = mgr_with("abc\ndef\n");
-        let pos = DocumentPosition { line: 1, character: 2 };
+        let pos = DocumentPosition {
+            line: 1,
+            character: 2,
+        };
         let off = dm.position_to_offset(&uri, pos).unwrap();
         let back = dm.offset_to_position(&uri, off).unwrap();
         assert_eq!(back, pos);
@@ -293,7 +304,10 @@ mod tests {
         // BMP CJK: each char is 1 rope char (and 1 UTF-16 code unit).
         // line 1, character 2 should land just after 变量 → before space.
         let (dm, uri) = mgr_with("包 主程序;\n变量 x = 1;\n");
-        let pos = DocumentPosition { line: 1, character: 2 };
+        let pos = DocumentPosition {
+            line: 1,
+            character: 2,
+        };
         let off = dm.position_to_offset(&uri, pos).unwrap();
         let back = dm.offset_to_position(&uri, off).unwrap();
         assert_eq!(back, pos);
@@ -303,7 +317,13 @@ mod tests {
     fn position_past_end_returns_none() {
         let (dm, uri) = mgr_with("x\n");
         assert!(dm
-            .position_to_offset(&uri, DocumentPosition { line: 5, character: 0 })
+            .position_to_offset(
+                &uri,
+                DocumentPosition {
+                    line: 5,
+                    character: 0
+                }
+            )
             .is_none());
     }
 
@@ -311,8 +331,14 @@ mod tests {
     fn range_text_extracts_substring() {
         let (dm, uri) = mgr_with("包 主程序;\n变量 x = 1;\n");
         let r = DocumentRange {
-            start: DocumentPosition { line: 1, character: 0 },
-            end: DocumentPosition { line: 1, character: 2 },
+            start: DocumentPosition {
+                line: 1,
+                character: 0,
+            },
+            end: DocumentPosition {
+                line: 1,
+                character: 2,
+            },
         };
         let t = dm.get_range_text(&uri, r).unwrap();
         assert_eq!(t, "变量");

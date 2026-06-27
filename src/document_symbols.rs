@@ -8,9 +8,7 @@
 use anyhow::Result;
 use log::debug;
 use lsp_server::{Connection, Message, Request, Response};
-use lsp_types::{
-    DocumentSymbol, DocumentSymbolParams, SymbolKind, Range, Position,
-};
+use lsp_types::{DocumentSymbol, DocumentSymbolParams, Position, Range, SymbolKind};
 
 use crate::document::DocumentManager;
 
@@ -35,21 +33,26 @@ pub async fn handle_document_symbols(
     };
 
     connection.sender.send(Message::Response(response))?;
-    debug!("Sent document symbols response with {} symbols", symbols.len());
+    debug!(
+        "Sent document symbols response with {} symbols",
+        symbols.len()
+    );
 
     Ok(())
 }
 
 /// Find all symbols in a document
-fn find_document_symbols(
-    uri: &str,
-    document_manager: &DocumentManager,
-) -> Vec<DocumentSymbol> {
+fn find_document_symbols(uri: &str, document_manager: &DocumentManager) -> Vec<DocumentSymbol> {
     let mut symbols = Vec::new();
 
     if let Some(ast) = document_manager.get_document_ast(uri) {
         // Search through the AST for all symbols
-        find_symbols_in_ast(&qi_compiler::parser::AstNode::程序((*ast).clone()), uri, &mut symbols, document_manager);
+        find_symbols_in_ast(
+            &qi_compiler::parser::AstNode::程序((*ast).clone()),
+            uri,
+            &mut symbols,
+            document_manager,
+        );
     }
 
     symbols
@@ -121,9 +124,16 @@ fn find_symbols_in_ast(
         AstNode::变量声明(var_decl) => {
             let symbol = DocumentSymbol {
                 name: var_decl.name.clone(),
-                kind: if var_decl.is_mutable { SymbolKind::VARIABLE } else { SymbolKind::CONSTANT },
+                kind: if var_decl.is_mutable {
+                    SymbolKind::VARIABLE
+                } else {
+                    SymbolKind::CONSTANT
+                },
                 tags: None,
-                detail: var_decl.type_annotation.as_ref().map(|t| format!("{:?}", t)),
+                detail: var_decl
+                    .type_annotation
+                    .as_ref()
+                    .map(|t| format!("{:?}", t)),
                 selection_range: span_to_range(&var_decl.span, uri, document_manager),
                 range: span_to_range(&var_decl.span, uri, document_manager),
                 children: None,
@@ -236,7 +246,12 @@ fn find_struct_symbols(
 
     // Add methods as symbols
     for method in &struct_decl.methods {
-        find_symbols_in_ast(&qi_compiler::parser::AstNode::方法声明(method.clone()), uri, &mut symbols, document_manager);
+        find_symbols_in_ast(
+            &qi_compiler::parser::AstNode::方法声明(method.clone()),
+            uri,
+            &mut symbols,
+            document_manager,
+        );
     }
 
     symbols
@@ -296,9 +311,16 @@ fn find_local_symbols_in_statement(
         AstNode::变量声明(var_decl) => {
             let symbol = DocumentSymbol {
                 name: var_decl.name.clone(),
-                kind: if var_decl.is_mutable { SymbolKind::VARIABLE } else { SymbolKind::CONSTANT },
+                kind: if var_decl.is_mutable {
+                    SymbolKind::VARIABLE
+                } else {
+                    SymbolKind::CONSTANT
+                },
                 tags: None,
-                detail: var_decl.type_annotation.as_ref().map(|t| format!("{:?}", t)),
+                detail: var_decl
+                    .type_annotation
+                    .as_ref()
+                    .map(|t| format!("{:?}", t)),
                 selection_range: span_to_range(&var_decl.span, uri, document_manager),
                 range: span_to_range(&var_decl.span, uri, document_manager),
                 children: None,
@@ -365,24 +387,38 @@ fn span_to_range(
     match crate::definition::span_to_location(span, uri, document_manager) {
         Some(location) => location.range,
         None => Range {
-            start: Position { line: 0, character: 0 },
-            end: Position { line: 0, character: 0 },
+            start: Position {
+                line: 0,
+                character: 0,
+            },
+            end: Position {
+                line: 0,
+                character: 0,
+            },
         },
     }
 }
 
 /// Format function signature
 fn format_function_signature(func_decl: &qi_compiler::parser::ast::FunctionDeclaration) -> String {
-    let params: Vec<String> = func_decl.parameters
+    let params: Vec<String> = func_decl
+        .parameters
         .iter()
         .map(|p| format!("{}: {:?}", p.name, p.type_annotation))
         .collect();
 
-    let return_type = func_decl.return_type.as_ref()
+    let return_type = func_decl
+        .return_type
+        .as_ref()
         .map(|t| format!(": {:?}", t))
         .unwrap_or_default();
 
-    format!("函数 {}({}){}", func_decl.name, params.join(", "), return_type)
+    format!(
+        "函数 {}({}){}",
+        func_decl.name,
+        params.join(", "),
+        return_type
+    )
 }
 
 // Removed: format_async_function_signature - async functions now use format_function_signature
@@ -390,21 +426,30 @@ fn format_function_signature(func_decl: &qi_compiler::parser::ast::FunctionDecla
 
 /// Format method signature
 fn format_method_signature(method_decl: &qi_compiler::parser::ast::MethodDeclaration) -> String {
-    let params: Vec<String> = method_decl.parameters
+    let params: Vec<String> = method_decl
+        .parameters
         .iter()
         .map(|p| format!("{}: {:?}", p.name, p.type_annotation))
         .collect();
 
-    let return_type = method_decl.return_type.as_ref()
+    let return_type = method_decl
+        .return_type
+        .as_ref()
         .map(|t| format!(": {:?}", t))
         .unwrap_or_default();
 
-    format!("方法 {}({}){}", method_decl.method_name, params.join(", "), return_type)
+    format!(
+        "方法 {}({}){}",
+        method_decl.method_name,
+        params.join(", "),
+        return_type
+    )
 }
 
 /// Format struct signature
 fn format_struct_signature(struct_decl: &qi_compiler::parser::ast::StructDeclaration) -> String {
-    let fields: Vec<String> = struct_decl.fields
+    let fields: Vec<String> = struct_decl
+        .fields
         .iter()
         .map(|f| format!("{}: {:?}", f.name, f.type_annotation))
         .collect();
@@ -414,10 +459,7 @@ fn format_struct_signature(struct_decl: &qi_compiler::parser::ast::StructDeclara
 
 /// Format enum signature
 fn format_enum_signature(enum_decl: &qi_compiler::parser::ast::EnumDeclaration) -> String {
-    let variants: Vec<String> = enum_decl.variants
-        .iter()
-        .map(|v| v.name.clone())
-        .collect();
+    let variants: Vec<String> = enum_decl.variants.iter().map(|v| v.name.clone()).collect();
 
     format!("枚举 {} {{ {} }}", enum_decl.name, variants.join(" | "))
 }

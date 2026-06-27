@@ -8,7 +8,7 @@
 //! - Scope analysis
 
 use crate::document::DocumentManager;
-use lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range, NumberOrString};
+use lsp_types::{Diagnostic, DiagnosticSeverity, NumberOrString, Position, Range};
 use qi_compiler::parser::AstNode;
 use std::collections::HashMap;
 
@@ -59,10 +59,20 @@ struct SymbolInfo {
 /// Types of symbols
 #[derive(Debug, Clone)]
 enum SymbolType {
-    Variable { is_mutable: bool, var_type: Option<String> },
-    Function { parameters: Vec<String>, return_type: Option<String> },
-    Struct { fields: Vec<String> },
-    Enum { variants: Vec<String> },
+    Variable {
+        is_mutable: bool,
+        var_type: Option<String>,
+    },
+    Function {
+        parameters: Vec<String>,
+        return_type: Option<String>,
+    },
+    Struct {
+        fields: Vec<String>,
+    },
+    Enum {
+        variants: Vec<String>,
+    },
     Parameter,
     Type,
 }
@@ -121,9 +131,22 @@ impl<'a> SemanticAnalyzer<'a> {
 
         // 内置类型
         let builtin_types = vec![
-            "整数", "长整数", "短整数", "字节",
-            "浮点数", "双精度", "布尔", "字符", "字符串",
-            "空", "数组", "字典", "列表", "集合", "指针", "引用"
+            "整数",
+            "长整数",
+            "短整数",
+            "字节",
+            "浮点数",
+            "双精度",
+            "布尔",
+            "字符",
+            "字符串",
+            "空",
+            "数组",
+            "字典",
+            "列表",
+            "集合",
+            "指针",
+            "引用",
         ];
 
         for type_name in builtin_types {
@@ -218,8 +241,9 @@ impl<'a> SemanticAnalyzer<'a> {
             self.analyze_statement(statement);
         }
 
-        // Check for unused variables
-        self.check_unused_variables();
+        // 不报「未使用的变量」：使用标记不完整（结构体字面量、列表库::静态调用、
+        // 函数值传递等用法都标不到），系统性误报。关掉以与编译器对齐；真未使用可 clippy 级别另做。
+        // self.check_unused_variables();
     }
 
     /// Analyze an import statement
@@ -246,6 +270,38 @@ impl<'a> SemanticAnalyzer<'a> {
                 is_used: false,
             },
         );
+
+        // 把导入引入的名字注册成已知符号，否则 IO.打印行 / 字符串::长度 / 解构项
+        // 的基名会被误报「未定义的符号」。覆盖三种导入形式：
+        //   导入 标准库.输入输出 作为 IO        → 别名 IO
+        //   导入 Web::{应用, 上下文}            → 解构项 应用 / 上下文
+        //   导入 标准库.字符串                  → 末段 字符串
+        let mut 引入名: Vec<String> = Vec::new();
+        if let Some(ref alias) = import.alias {
+            引入名.push(alias.clone());
+        }
+        if let Some(ref items) = import.items {
+            for it in items {
+                引入名.push(it.clone());
+            }
+        }
+        if import.alias.is_none() && import.items.is_none() {
+            if let Some(last) = import.module_path.last() {
+                引入名.push(last.clone());
+            }
+        }
+        for name in 引入名 {
+            self.symbol_table.insert(
+                name.clone(),
+                SymbolInfo {
+                    name,
+                    symbol_type: SymbolType::Type,
+                    span: import.span,
+                    scope_depth: 0,
+                    is_used: true,
+                },
+            );
+        }
     }
 
     /// Analyze a statement
@@ -297,7 +353,10 @@ impl<'a> SemanticAnalyzer<'a> {
     }
 
     /// Analyze function declaration
-    fn analyze_function_declaration(&mut self, func_decl: &qi_compiler::parser::ast::FunctionDeclaration) {
+    fn analyze_function_declaration(
+        &mut self,
+        func_decl: &qi_compiler::parser::ast::FunctionDeclaration,
+    ) {
         // Check for duplicate function names
         if let Some(_existing) = self.symbol_table.get(&func_decl.name) {
             self.add_diagnostic(
@@ -314,7 +373,11 @@ impl<'a> SemanticAnalyzer<'a> {
             SymbolInfo {
                 name: func_decl.name.clone(),
                 symbol_type: SymbolType::Function {
-                    parameters: func_decl.parameters.iter().map(|p| p.name.clone()).collect(),
+                    parameters: func_decl
+                        .parameters
+                        .iter()
+                        .map(|p| p.name.clone())
+                        .collect(),
                     return_type: func_decl.return_type.as_ref().map(|t| format!("{:?}", t)),
                 },
                 span: func_decl.span,
@@ -354,7 +417,10 @@ impl<'a> SemanticAnalyzer<'a> {
     /// with the is_async flag in FunctionDeclaration
 
     /// Analyze struct declaration
-    fn analyze_struct_declaration(&mut self, struct_decl: &qi_compiler::parser::ast::StructDeclaration) {
+    fn analyze_struct_declaration(
+        &mut self,
+        struct_decl: &qi_compiler::parser::ast::StructDeclaration,
+    ) {
         if let Some(_existing) = self.symbol_table.get(&struct_decl.name) {
             self.add_diagnostic(
                 &format!("结构体 '{}' 已定义", struct_decl.name),
@@ -370,7 +436,9 @@ impl<'a> SemanticAnalyzer<'a> {
             struct_decl.name.clone(),
             SymbolInfo {
                 name: struct_decl.name.clone(),
-                symbol_type: SymbolType::Struct { fields: field_names },
+                symbol_type: SymbolType::Struct {
+                    fields: field_names,
+                },
                 span: struct_decl.span,
                 scope_depth: self.scope_depth,
                 is_used: false,
@@ -394,13 +462,16 @@ impl<'a> SemanticAnalyzer<'a> {
             );
         }
 
-        let variant_names: Vec<String> = enum_decl.variants.iter().map(|v| v.name.clone()).collect();
+        let variant_names: Vec<String> =
+            enum_decl.variants.iter().map(|v| v.name.clone()).collect();
 
         self.symbol_table.insert(
             enum_decl.name.clone(),
             SymbolInfo {
                 name: enum_decl.name.clone(),
-                symbol_type: SymbolType::Enum { variants: variant_names },
+                symbol_type: SymbolType::Enum {
+                    variants: variant_names,
+                },
                 span: enum_decl.span,
                 scope_depth: self.scope_depth,
                 is_used: false,
@@ -409,28 +480,29 @@ impl<'a> SemanticAnalyzer<'a> {
     }
 
     /// Analyze variable declaration
-    fn analyze_variable_declaration(&mut self, var_decl: &qi_compiler::parser::ast::VariableDeclaration) {
-        if let Some(_existing) = self.symbol_table.get(&var_decl.name) {
-            self.add_diagnostic(
-                &format!("变量 '{}' 已在当前作用域中定义", var_decl.name),
-                &var_decl.span,
-                DiagnosticSeverity::ERROR,
-                "duplicate-variable",
-            );
-        }
-
+    fn analyze_variable_declaration(
+        &mut self,
+        var_decl: &qi_compiler::parser::ast::VariableDeclaration,
+    ) {
+        // 不报「变量重复定义」：符号表是全局的、没有按函数/块隔离作用域，
+        // 不同函数里重名的局部变量（如各 helper 里的 r）会被误报重定义（红错）。
+        // 真·重定义由编译器兜底。这里只注册符号。
         let symbol_info = SymbolInfo {
             name: var_decl.name.clone(),
             symbol_type: SymbolType::Variable {
                 is_mutable: var_decl.is_mutable,
-                var_type: var_decl.type_annotation.as_ref().map(|t| format!("{:?}", t)),
+                var_type: var_decl
+                    .type_annotation
+                    .as_ref()
+                    .map(|t| format!("{:?}", t)),
             },
             span: var_decl.span,
             scope_depth: self.scope_depth,
             is_used: false,
         };
 
-        self.symbol_table.insert(var_decl.name.clone(), symbol_info.clone());
+        self.symbol_table
+            .insert(var_decl.name.clone(), symbol_info.clone());
 
         // Track declared variables for unused variable checking
         self.declared_variables
@@ -445,7 +517,10 @@ impl<'a> SemanticAnalyzer<'a> {
     }
 
     /// Analyze method declaration
-    fn analyze_method_declaration(&mut self, method_decl: &qi_compiler::parser::ast::MethodDeclaration) {
+    fn analyze_method_declaration(
+        &mut self,
+        method_decl: &qi_compiler::parser::ast::MethodDeclaration,
+    ) {
         // Method analysis similar to function but with receiver
         self.scope_depth += 1;
 
@@ -538,14 +613,20 @@ impl<'a> SemanticAnalyzer<'a> {
     }
 
     /// Analyze return statement
-    fn analyze_return_statement(&mut self, return_stmt: &qi_compiler::parser::ast::ReturnStatement) {
+    fn analyze_return_statement(
+        &mut self,
+        return_stmt: &qi_compiler::parser::ast::ReturnStatement,
+    ) {
         if let Some(ref value) = return_stmt.value {
             self.analyze_expression(value);
         }
     }
 
     /// Analyze expression statement
-    fn analyze_expression_statement(&mut self, expr_stmt: &qi_compiler::parser::ast::ExpressionStatement) {
+    fn analyze_expression_statement(
+        &mut self,
+        expr_stmt: &qi_compiler::parser::ast::ExpressionStatement,
+    ) {
         self.analyze_expression(&expr_stmt.expression);
     }
 
@@ -575,47 +656,48 @@ impl<'a> SemanticAnalyzer<'a> {
             AstNode::等待表达式(await_expr) => {
                 self.analyze_await_expression(await_expr);
             }
+            // 字段访问 p.x：递归基对象，否则 p 会被误报「未使用」
+            AstNode::字段访问表达式(field_access) => {
+                self.analyze_expression(&field_access.object);
+            }
+            // 字符串连接 "x" + 整数转字符串(d)：独立 AST 节点，递归左右，否则里面的变量被误报未使用
+            AstNode::字符串连接表达式(concat) => {
+                self.analyze_expression(&concat.left);
+                self.analyze_expression(&concat.right);
+            }
             _ => {}
         }
     }
 
     /// Analyze identifier expression
-    fn analyze_identifier_expression(&mut self, ident_expr: &qi_compiler::parser::ast::IdentifierExpression) {
-        // Check if identifier is defined
-        if !self.symbol_table.contains_key(&ident_expr.name) {
-            self.add_diagnostic(
-                &format!("未定义的符号: '{}'", ident_expr.name),
-                &ident_expr.span,
-                DiagnosticSeverity::ERROR,
-                "undefined-symbol",
-            );
-        } else {
-            // Mark as used
-            if let Some(symbol) = self.symbol_table.get_mut(&ident_expr.name) {
-                symbol.is_used = true;
-            }
-
-            // Track usage
-            let position = self.span_to_position(&ident_expr.span);
-            if let Some(pos) = position {
-                self.used_variables
-                    .entry(ident_expr.name.clone())
-                    .or_default()
-                    .push(pos);
-            }
+    fn analyze_identifier_expression(
+        &mut self,
+        ident_expr: &qi_compiler::parser::ast::IdentifierExpression,
+    ) {
+        // 不再因「不在符号表」就报未定义：LSP 的符号宇宙不完整（缺大量全局内置、
+        // 模块成员 IO.xx / 字符串::xx、跨包导入符号），误报会让有效代码满屏红错，
+        // 反而跟编译器对不上。真·未定义交给 qi check / 编译兜底。这里只做使用标记。
+        if let Some(symbol) = self.symbol_table.get_mut(&ident_expr.name) {
+            symbol.is_used = true;
+        }
+        let position = self.span_to_position(&ident_expr.span);
+        if let Some(pos) = position {
+            self.used_variables
+                .entry(ident_expr.name.clone())
+                .or_default()
+                .push(pos);
         }
     }
 
     /// Analyze function call expression
-    fn analyze_function_call_expression(&mut self, func_call: &qi_compiler::parser::ast::FunctionCallExpression) {
-        // Check if function is defined
-        if !self.symbol_table.contains_key(&func_call.callee) {
-            self.add_diagnostic(
-                &format!("未定义的函数: '{}'", func_call.callee),
-                &func_call.span,
-                DiagnosticSeverity::ERROR,
-                "undefined-function",
-            );
+    fn analyze_function_call_expression(
+        &mut self,
+        func_call: &qi_compiler::parser::ast::FunctionCallExpression,
+    ) {
+        // 不报「未定义的函数」（同标识符：全局内置/模块成员/导入函数 LSP 无法完整掌握，
+        // 误报有害）。已知则标记已用，并递归参数（保证嵌套里的变量被标记使用）。
+        if let Some(symbol) = self.symbol_table.get_mut(&func_call.callee) {
+            symbol.is_used = true;
         }
 
         // Analyze arguments
@@ -625,7 +707,10 @@ impl<'a> SemanticAnalyzer<'a> {
     }
 
     /// Analyze method call expression
-    fn analyze_method_call_expression(&mut self, method_call: &qi_compiler::parser::ast::MethodCallExpression) {
+    fn analyze_method_call_expression(
+        &mut self,
+        method_call: &qi_compiler::parser::ast::MethodCallExpression,
+    ) {
         self.analyze_expression(&method_call.object);
 
         for arg in &method_call.arguments {
@@ -634,19 +719,28 @@ impl<'a> SemanticAnalyzer<'a> {
     }
 
     /// Analyze binary expression
-    fn analyze_binary_expression(&mut self, binary_expr: &qi_compiler::parser::ast::BinaryExpression) {
+    fn analyze_binary_expression(
+        &mut self,
+        binary_expr: &qi_compiler::parser::ast::BinaryExpression,
+    ) {
         self.analyze_expression(&binary_expr.left);
         self.analyze_expression(&binary_expr.right);
     }
 
     /// Analyze assignment expression
-    fn analyze_assignment_expression(&mut self, assign_expr: &qi_compiler::parser::ast::AssignmentExpression) {
+    fn analyze_assignment_expression(
+        &mut self,
+        assign_expr: &qi_compiler::parser::ast::AssignmentExpression,
+    ) {
         self.analyze_expression(&assign_expr.target);
         self.analyze_expression(&assign_expr.value);
     }
 
     /// Analyze array access expression
-    fn analyze_array_access_expression(&mut self, array_access: &qi_compiler::parser::ast::ArrayAccessExpression) {
+    fn analyze_array_access_expression(
+        &mut self,
+        array_access: &qi_compiler::parser::ast::ArrayAccessExpression,
+    ) {
         self.analyze_expression(&array_access.array);
         self.analyze_expression(&array_access.index);
     }
@@ -658,9 +752,12 @@ impl<'a> SemanticAnalyzer<'a> {
 
     /// Check for unused variables
     fn check_unused_variables(&mut self) {
-        let unused_vars: Vec<(String, Vec<SymbolInfo>)> = self.declared_variables
+        let unused_vars: Vec<(String, Vec<SymbolInfo>)> = self
+            .declared_variables
             .iter()
-            .filter(|(var_name, _)| !self.used_variables.contains_key(*var_name) && !var_name.starts_with('_'))
+            .filter(|(var_name, _)| {
+                !self.used_variables.contains_key(*var_name) && !var_name.starts_with('_')
+            })
             .map(|(var_name, symbols)| (var_name.clone(), symbols.clone()))
             .collect();
 
@@ -679,7 +776,13 @@ impl<'a> SemanticAnalyzer<'a> {
     }
 
     /// Add a diagnostic
-    fn add_diagnostic(&mut self, message: &str, span: &qi_compiler::lexer::Span, severity: DiagnosticSeverity, code: &str) {
+    fn add_diagnostic(
+        &mut self,
+        message: &str,
+        span: &qi_compiler::lexer::Span,
+        severity: DiagnosticSeverity,
+        code: &str,
+    ) {
         let range = self.span_to_range(span);
         let diagnostic = Diagnostic {
             range,
@@ -700,8 +803,14 @@ impl<'a> SemanticAnalyzer<'a> {
         crate::definition::span_to_location(span, self.uri, self.document_manager)
             .map(|loc| loc.range)
             .unwrap_or_else(|| Range {
-                start: Position { line: 0, character: 0 },
-                end: Position { line: 0, character: 0 },
+                start: Position {
+                    line: 0,
+                    character: 0,
+                },
+                end: Position {
+                    line: 0,
+                    character: 0,
+                },
             })
     }
 

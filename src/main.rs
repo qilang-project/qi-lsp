@@ -5,7 +5,7 @@
 
 use anyhow::Result;
 use env_logger::Env;
-use log::{info, error};
+use log::{error, info};
 use lsp_server::Connection;
 use qi_lsp::QiLanguageServer;
 use std::env;

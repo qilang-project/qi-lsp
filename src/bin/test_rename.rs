@@ -1,8 +1,8 @@
 //! Test rename functionality
 
-use qi_lsp::rename;
+use lsp_types::Position;
 use qi_lsp::document::DocumentManager;
-use lsp_types::{Position};
+use qi_lsp::rename;
 
 #[tokio::main]
 async fn main() {
@@ -38,23 +38,20 @@ async fn main() {
     println!("📝 测试 1: 重命名函数 '旧函数名' → '新函数名'");
 
     let position = Position {
-        line: 4,  // 在 "旧函数名" 所在行
-        character: 8,  // 在函数名位置
+        line: 4,      // 在 "旧函数名" 所在行
+        character: 8, // 在函数名位置
     };
     let new_name = "新函数名";
 
-    if let Some(workspace_edit) = rename::perform_rename(
-        uri,
-        position,
-        new_name,
-        &document_manager,
-    ) {
+    if let Some(workspace_edit) = rename::perform_rename(uri, position, new_name, &document_manager)
+    {
         if let Some(changes) = workspace_edit.changes {
             println!("✅ 找到 {} 个文件需要修改", changes.len());
             for (doc_uri, edits) in changes {
                 println!("📄 文件: {:?}", doc_uri);
                 for (i, edit) in edits.iter().enumerate() {
-                    println!("  {}. 行 {}-{}: '{}' → '{}'",
+                    println!(
+                        "  {}. 行 {}-{}: '{}' → '{}'",
                         i + 1,
                         edit.range.start.line + 1,
                         edit.range.end.line + 1,
@@ -76,23 +73,21 @@ async fn main() {
     println!("📝 测试 2: 重命名变量 '旧变量名' → '新变量名'");
 
     let position2 = Position {
-        line: 5,  // 在 "旧变量名" 所在行
-        character: 11,  // 在变量名位置
+        line: 5,       // 在 "旧变量名" 所在行
+        character: 11, // 在变量名位置
     };
     let new_name2 = "新变量名";
 
-    if let Some(workspace_edit) = rename::perform_rename(
-        uri,
-        position2,
-        new_name2,
-        &document_manager,
-    ) {
+    if let Some(workspace_edit) =
+        rename::perform_rename(uri, position2, new_name2, &document_manager)
+    {
         if let Some(changes) = workspace_edit.changes {
             println!("✅ 找到 {} 个文件需要修改", changes.len());
             for (doc_uri, edits) in changes {
                 println!("📄 文件: {:?}", doc_uri);
                 for (i, edit) in edits.iter().enumerate() {
-                    println!("  {}. 行 {}-{}: '{}' → '{}'",
+                    println!(
+                        "  {}. 行 {}-{}: '{}' → '{}'",
                         i + 1,
                         edit.range.start.line + 1,
                         edit.range.end.line + 1,
@@ -119,12 +114,9 @@ async fn main() {
     };
     let new_name3 = "旧函数名"; // 相同名称
 
-    if let Some(workspace_edit) = rename::perform_rename(
-        uri,
-        position3,
-        new_name3,
-        &document_manager,
-    ) {
+    if let Some(workspace_edit) =
+        rename::perform_rename(uri, position3, new_name3, &document_manager)
+    {
         if let Some(changes) = workspace_edit.changes {
             if changes.is_empty() {
                 println!("✅ 正确处理相同名称：没有修改");
@@ -147,12 +139,9 @@ async fn main() {
     };
     let new_name4 = "函数"; // 关键字
 
-    if let Some(_workspace_edit) = rename::perform_rename(
-        uri,
-        position4,
-        new_name4,
-        &document_manager,
-    ) {
+    if let Some(_workspace_edit) =
+        rename::perform_rename(uri, position4, new_name4, &document_manager)
+    {
         println!("❌ 应该拒绝关键字重命名");
     } else {
         println!("✅ 正确拒绝关键字重命名");

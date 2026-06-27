@@ -9,8 +9,8 @@ use anyhow::Result;
 use log::debug;
 use lsp_server::{Connection, Message, Request, Response};
 use lsp_types::{
-    CompletionItem, CompletionItemKind, CompletionParams, CompletionResponse,
-    InsertTextFormat, Position,
+    CompletionItem, CompletionItemKind, CompletionParams, CompletionResponse, InsertTextFormat,
+    Position,
 };
 
 use crate::document::DocumentManager;
@@ -335,7 +335,9 @@ fn is_identifier_context(text: &str) -> bool {
 
     // Check if the last character suggests we're typing an identifier
     let last_char = trimmed.chars().last().unwrap();
-    last_char.is_alphabetic() || last_char == '_' || (last_char as u32 >= 0x4E00 && last_char as u32 <= 0x9FFF)
+    last_char.is_alphabetic()
+        || last_char == '_'
+        || (last_char as u32 >= 0x4E00 && last_char as u32 <= 0x9FFF)
 }
 
 /// Get function completions from AST
@@ -344,16 +346,25 @@ fn get_function_completions(ast: &qi_compiler::parser::Program) -> Vec<Completio
 
     for statement in &ast.statements {
         if let qi_compiler::parser::AstNode::函数声明(func_decl) = statement {
-            let params = func_decl.parameters
+            let params = func_decl
+                .parameters
                 .iter()
-                .map(|p| format!("{}: {}", p.name,
-                    p.type_annotation.as_ref()
-                        .map(format_type_annotation)
-                        .unwrap_or_else(|| "_".to_string())))
+                .map(|p| {
+                    format!(
+                        "{}: {}",
+                        p.name,
+                        p.type_annotation
+                            .as_ref()
+                            .map(format_type_annotation)
+                            .unwrap_or_else(|| "_".to_string())
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join(", ");
 
-            let return_type = func_decl.return_type.as_ref()
+            let return_type = func_decl
+                .return_type
+                .as_ref()
                 .map(|t| format!(" -> {}", format_type_annotation(t)))
                 .unwrap_or_default();
 
@@ -369,7 +380,7 @@ fn get_function_completions(ast: &qi_compiler::parser::Program) -> Vec<Completio
                 insert_text: Some(func_decl.name.clone()),
                 insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
                 insert_text_mode: None,
-            label_details: None,
+                label_details: None,
                 text_edit: None,
                 additional_text_edits: None,
                 command: None,
@@ -384,7 +395,10 @@ fn get_function_completions(ast: &qi_compiler::parser::Program) -> Vec<Completio
 }
 
 /// Get field completions for a struct
-fn get_field_completions(ast: &qi_compiler::parser::Program, struct_name: &str) -> Vec<CompletionItem> {
+fn get_field_completions(
+    ast: &qi_compiler::parser::Program,
+    struct_name: &str,
+) -> Vec<CompletionItem> {
     let mut completions = Vec::new();
 
     for statement in &ast.statements {
@@ -394,7 +408,10 @@ fn get_field_completions(ast: &qi_compiler::parser::Program, struct_name: &str) 
                     completions.push(CompletionItem {
                         label: field.name.clone(),
                         kind: Some(CompletionItemKind::FIELD),
-                        detail: Some(format!("字段: {}", format_type_annotation(&field.type_annotation))),
+                        detail: Some(format!(
+                            "字段: {}",
+                            format_type_annotation(&field.type_annotation)
+                        )),
                         documentation: None,
                         deprecated: Some(false),
                         preselect: Some(false),
@@ -403,7 +420,7 @@ fn get_field_completions(ast: &qi_compiler::parser::Program, struct_name: &str) 
                         insert_text: Some(field.name.clone()),
                         insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
                         insert_text_mode: None,
-            label_details: None,
+                        label_details: None,
                         text_edit: None,
                         additional_text_edits: None,
                         command: None,
@@ -427,7 +444,7 @@ fn get_field_completions(ast: &qi_compiler::parser::Program, struct_name: &str) 
                         insert_text: Some(method.method_name.clone()),
                         insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
                         insert_text_mode: None,
-            label_details: None,
+                        label_details: None,
                         text_edit: None,
                         additional_text_edits: None,
                         command: None,
@@ -462,7 +479,7 @@ fn get_method_completions(ast: &qi_compiler::parser::Program) -> Vec<CompletionI
                     insert_text: Some(method.method_name.clone()),
                     insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
                     insert_text_mode: None,
-            label_details: None,
+                    label_details: None,
                     text_edit: None,
                     additional_text_edits: None,
                     command: None,
@@ -595,7 +612,9 @@ fn get_scope_completions(
                 completions.push(CompletionItem {
                     label: var_decl.name.clone(),
                     kind: Some(CompletionItemKind::VARIABLE),
-                    detail: var_decl.type_annotation.as_ref()
+                    detail: var_decl
+                        .type_annotation
+                        .as_ref()
                         .map(|t| format!("变量: {}", format_type_annotation(t))),
                     documentation: None,
                     deprecated: Some(false),
@@ -605,7 +624,7 @@ fn get_scope_completions(
                     insert_text: Some(var_decl.name.clone()),
                     insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
                     insert_text_mode: None,
-            label_details: None,
+                    label_details: None,
                     text_edit: None,
                     additional_text_edits: None,
                     command: None,
@@ -627,7 +646,7 @@ fn get_scope_completions(
                     insert_text: Some(struct_decl.name.clone()),
                     insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
                     insert_text_mode: None,
-            label_details: None,
+                    label_details: None,
                     text_edit: None,
                     additional_text_edits: None,
                     command: None,
@@ -649,7 +668,7 @@ fn get_scope_completions(
                     insert_text: Some(enum_decl.name.clone()),
                     insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
                     insert_text_mode: None,
-            label_details: None,
+                    label_details: None,
                     text_edit: None,
                     additional_text_edits: None,
                     command: None,
@@ -670,26 +689,24 @@ fn format_type_annotation(type_annotation: &qi_compiler::parser::TypeNode) -> St
     use qi_compiler::parser::TypeNode;
 
     match type_annotation {
-        TypeNode::基础类型(basic_type) => {
-            match basic_type {
-                qi_compiler::parser::BasicType::整数 => "整数".to_string(),
-                qi_compiler::parser::BasicType::长整数 => "长整数".to_string(),
-                qi_compiler::parser::BasicType::短整数 => "短整数".to_string(),
-                qi_compiler::parser::BasicType::字节 => "字节".to_string(),
-                qi_compiler::parser::BasicType::浮点数 => "浮点数".to_string(),
-                qi_compiler::parser::BasicType::布尔 => "布尔".to_string(),
-                qi_compiler::parser::BasicType::字符 => "字符".to_string(),
-                qi_compiler::parser::BasicType::字符串 => "字符串".to_string(),
-                qi_compiler::parser::BasicType::空 => "空".to_string(),
-                qi_compiler::parser::BasicType::数组 => "数组".to_string(),
-                qi_compiler::parser::BasicType::字典 => "字典".to_string(),
-                qi_compiler::parser::BasicType::列表 => "列表".to_string(),
-                qi_compiler::parser::BasicType::集合 => "集合".to_string(),
-                qi_compiler::parser::BasicType::指针 => "指针".to_string(),
-                qi_compiler::parser::BasicType::引用 => "引用".to_string(),
-                qi_compiler::parser::BasicType::可变引用 => "可变引用".to_string(),
-            }
-        }
+        TypeNode::基础类型(basic_type) => match basic_type {
+            qi_compiler::parser::BasicType::整数 => "整数".to_string(),
+            qi_compiler::parser::BasicType::长整数 => "长整数".to_string(),
+            qi_compiler::parser::BasicType::短整数 => "短整数".to_string(),
+            qi_compiler::parser::BasicType::字节 => "字节".to_string(),
+            qi_compiler::parser::BasicType::浮点数 => "浮点数".to_string(),
+            qi_compiler::parser::BasicType::布尔 => "布尔".to_string(),
+            qi_compiler::parser::BasicType::字符 => "字符".to_string(),
+            qi_compiler::parser::BasicType::字符串 => "字符串".to_string(),
+            qi_compiler::parser::BasicType::空 => "空".to_string(),
+            qi_compiler::parser::BasicType::数组 => "数组".to_string(),
+            qi_compiler::parser::BasicType::字典 => "字典".to_string(),
+            qi_compiler::parser::BasicType::列表 => "列表".to_string(),
+            qi_compiler::parser::BasicType::集合 => "集合".to_string(),
+            qi_compiler::parser::BasicType::指针 => "指针".to_string(),
+            qi_compiler::parser::BasicType::引用 => "引用".to_string(),
+            qi_compiler::parser::BasicType::可变引用 => "可变引用".to_string(),
+        },
         TypeNode::自定义类型(name) => name.clone(),
         TypeNode::数组类型(array_type) => {
             format!("[{}]", format_type_annotation(&array_type.element_type))
@@ -719,7 +736,11 @@ fn filter_completions_by_context(
             .filter(|item| {
                 matches!(
                     item.kind,
-                    Some(CompletionItemKind::METHOD | CompletionItemKind::FIELD | CompletionItemKind::PROPERTY)
+                    Some(
+                        CompletionItemKind::METHOD
+                            | CompletionItemKind::FIELD
+                            | CompletionItemKind::PROPERTY
+                    )
                 )
             })
             .collect()
@@ -730,7 +751,11 @@ fn filter_completions_by_context(
             .filter(|item| {
                 matches!(
                     item.kind,
-                    Some(CompletionItemKind::TYPE_PARAMETER | CompletionItemKind::CLASS | CompletionItemKind::INTERFACE)
+                    Some(
+                        CompletionItemKind::TYPE_PARAMETER
+                            | CompletionItemKind::CLASS
+                            | CompletionItemKind::INTERFACE
+                    )
                 )
             })
             .collect()
@@ -758,7 +783,7 @@ fn create_simple_completion(
         insert_text: Some(label.to_string()),
         insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
         insert_text_mode: None,
-            label_details: None,
+        label_details: None,
         text_edit: None,
         additional_text_edits: None,
         command: None,
@@ -785,7 +810,15 @@ mod tests {
         // Cursor right after `:` should request a type completion.
         // Use a string that already ends with `:` so we don't need cursor math.
         assert_eq!(
-            analyze_completion_context("变量 x:", "file:///t.qi", Position { line: 0, character: 0 }, &DocumentManager::new()),
+            analyze_completion_context(
+                "变量 x:",
+                "file:///t.qi",
+                Position {
+                    line: 0,
+                    character: 0
+                },
+                &DocumentManager::new()
+            ),
             CompletionContext::VariableDeclaration
         );
     }
@@ -795,7 +828,10 @@ mod tests {
         let ctx = analyze_completion_context(
             "用户1.",
             "file:///t.qi",
-            Position { line: 0, character: 0 },
+            Position {
+                line: 0,
+                character: 0,
+            },
             &DocumentManager::new(),
         );
         match ctx {
@@ -811,7 +847,10 @@ mod tests {
         let ctx = analyze_completion_context(
             "导入 标",
             "file:///t.qi",
-            Position { line: 0, character: 0 },
+            Position {
+                line: 0,
+                character: 0,
+            },
             &DocumentManager::new(),
         );
         assert_eq!(ctx, CompletionContext::ImportStatement);
@@ -826,7 +865,15 @@ mod tests {
         let ast = dm.get_document_ast(&uri).expect("parses");
         for line in 0..3u32 {
             for col in 0..30u32 {
-                let _ = get_context_completions(&ast, &uri, Position { line, character: col }, &dm);
+                let _ = get_context_completions(
+                    &ast,
+                    &uri,
+                    Position {
+                        line,
+                        character: col,
+                    },
+                    &dm,
+                );
             }
         }
     }
@@ -838,12 +885,22 @@ mod tests {
         let ast = dm.get_document_ast(&uri);
         // Without AST or with AST: ending in `:` should produce TYPE_PARAMETER items.
         let items = match ast {
-            Some(ast) => get_context_completions(&ast, &uri, Position { line: 0, character: 7 }, &dm),
+            Some(ast) => get_context_completions(
+                &ast,
+                &uri,
+                Position {
+                    line: 0,
+                    character: 7,
+                },
+                &dm,
+            ),
             None => get_type_completions(),
         };
         assert!(items.iter().any(|i| i.label == "整数"));
         // Should NOT include keyword 函数 in pure type context.
-        assert!(!items.iter().any(|i| i.label == "函数" && i.kind == Some(CompletionItemKind::KEYWORD)));
+        assert!(!items
+            .iter()
+            .any(|i| i.label == "函数" && i.kind == Some(CompletionItemKind::KEYWORD)));
     }
 }
 
@@ -866,7 +923,7 @@ fn create_snippet_completion(
         insert_text: Some(insert_text.to_string()),
         insert_text_format: Some(InsertTextFormat::SNIPPET),
         insert_text_mode: Some(lsp_types::InsertTextMode::ADJUST_INDENTATION),
-            label_details: None,
+        label_details: None,
         text_edit: None,
         additional_text_edits: None,
         command: None,

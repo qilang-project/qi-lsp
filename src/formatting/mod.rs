@@ -7,8 +7,8 @@ use anyhow::Result;
 use log::{debug, warn};
 use lsp_server::{Connection, Message, Request, Response};
 use lsp_types::{
-    DocumentFormattingParams, DocumentRangeFormattingParams, FormattingOptions, TextEdit, Range,
-    Position,
+    DocumentFormattingParams, DocumentRangeFormattingParams, FormattingOptions, Position, Range,
+    TextEdit,
 };
 
 use crate::document::DocumentManager;
@@ -46,7 +46,10 @@ pub async fn handle_formatting(
     // Create text edit to replace entire document
     let text_edit = TextEdit::new(
         Range {
-            start: Position { line: 0, character: 0 },
+            start: Position {
+                line: 0,
+                character: 0,
+            },
             end: Position {
                 line: u32::MAX,
                 character: u32::MAX,
@@ -186,8 +189,14 @@ mod tests {
         let src = "包 主程序;\n变量 x: 整数 = 1;\n";
         let line1_bytes = "变量 x: 整数 = 1;".len();
         let r = Range {
-            start: Position { line: 1, character: 0 },
-            end: Position { line: 1, character: line1_bytes as u32 },
+            start: Position {
+                line: 1,
+                character: 0,
+            },
+            end: Position {
+                line: 1,
+                character: line1_bytes as u32,
+            },
         };
         let s = slice_by_range(src, r).expect("slice");
         assert_eq!(s, "变量 x: 整数 = 1;");
@@ -197,8 +206,14 @@ mod tests {
     fn slice_out_of_bounds_returns_none() {
         let src = "x\n";
         let r = Range {
-            start: Position { line: 5, character: 0 },
-            end: Position { line: 5, character: 1 },
+            start: Position {
+                line: 5,
+                character: 0,
+            },
+            end: Position {
+                line: 5,
+                character: 1,
+            },
         };
         assert!(slice_by_range(src, r).is_none());
     }
@@ -206,7 +221,14 @@ mod tests {
     #[test]
     fn position_to_byte_offset_handles_chinese() {
         let src = "变量\n";
-        let off = position_to_byte_offset(src, Position { line: 0, character: 3 }).unwrap();
+        let off = position_to_byte_offset(
+            src,
+            Position {
+                line: 0,
+                character: 3,
+            },
+        )
+        .unwrap();
         assert_eq!(off, 3);
     }
 }

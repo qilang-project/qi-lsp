@@ -7,36 +7,35 @@
 #![deny(missing_docs)]
 #![warn(clippy::all)]
 
-pub mod server;
-pub mod document;
-pub mod diagnostics;
+pub mod build;
 pub mod completion;
-pub mod hover;
 pub mod definition;
-pub mod references;
-pub mod formatting;
+pub mod diagnostics;
+pub mod document;
+pub mod document_symbols;
 pub mod folding;
+pub mod formatting;
+pub mod hover;
+pub mod references;
+pub mod rename;
 pub mod semantic_tokens;
+pub mod server;
 pub mod text;
 pub mod workspace_symbols;
-pub mod document_symbols;
-pub mod rename;
-pub mod build;
 
 use anyhow::Result;
-use log::{debug, info, warn, error};
+use log::{debug, error, info, warn};
 use lsp_server::{Connection, Message, Request, Response};
 use lsp_types::{
-    InitializeParams, InitializeResult, ServerCapabilities, TextDocumentSyncCapability,
-    TextDocumentSyncKind, CompletionOptions, HoverProviderCapability,
-    PositionEncodingKind, OneOf, FoldingRangeProviderCapability,
-    SemanticTokensOptions, SemanticTokensServerCapabilities, SemanticTokensFullOptions,
-    SemanticTokensLegend, SemanticTokenType, WorkDoneProgressOptions,
+    CompletionOptions, FoldingRangeProviderCapability, HoverProviderCapability, InitializeParams,
+    InitializeResult, OneOf, PositionEncodingKind, SemanticTokenType, SemanticTokensFullOptions,
+    SemanticTokensLegend, SemanticTokensOptions, SemanticTokensServerCapabilities,
+    ServerCapabilities, TextDocumentSyncCapability, TextDocumentSyncKind, WorkDoneProgressOptions,
 };
 use tokio::sync::RwLock;
 
-use document::DocumentManager;
 use diagnostics::DiagnosticsManager;
+use document::DocumentManager;
 
 /// Main language server implementation
 #[allow(dead_code)]
@@ -84,7 +83,10 @@ impl QiLanguageServer {
         let initialize_params = self.handle_initialize().await?;
         #[allow(deprecated)]
         {
-            self.config.root_uri = initialize_params.root_uri.as_ref().map(|uri| uri.to_string());
+            self.config.root_uri = initialize_params
+                .root_uri
+                .as_ref()
+                .map(|uri| uri.to_string());
         }
         self.config.client_capabilities = Some(initialize_params.clone());
 
@@ -172,8 +174,8 @@ impl QiLanguageServer {
             implementation_provider: None,
             type_definition_provider: None,
             document_on_type_formatting_provider: None,
-            semantic_tokens_provider: Some(SemanticTokensServerCapabilities::SemanticTokensOptions(
-                SemanticTokensOptions {
+            semantic_tokens_provider: Some(
+                SemanticTokensServerCapabilities::SemanticTokensOptions(SemanticTokensOptions {
                     work_done_progress_options: WorkDoneProgressOptions::default(),
                     legend: SemanticTokensLegend {
                         token_types: vec![
@@ -189,8 +191,8 @@ impl QiLanguageServer {
                     },
                     range: Some(false),
                     full: Some(SemanticTokensFullOptions::Bool(true)),
-                },
-            )),
+                }),
+            ),
             call_hierarchy_provider: None,
             linked_editing_range_provider: None,
             inline_value_provider: None,
@@ -208,7 +210,8 @@ impl QiLanguageServer {
             }),
         };
 
-        self.connection.initialize_finish(id, serde_json::to_value(initialize_result)?)?;
+        self.connection
+            .initialize_finish(id, serde_json::to_value(initialize_result)?)?;
 
         debug!("Initialize request handled");
         Ok(initialize_params)
@@ -217,10 +220,12 @@ impl QiLanguageServer {
     /// Send initialized notification
     async fn send_initialized_notification(&self) -> Result<()> {
         let params = serde_json::json!({});
-        self.connection.sender.send(Message::Notification(lsp_server::Notification {
-            method: "initialized".to_string(),
-            params,
-        }))?;
+        self.connection
+            .sender
+            .send(Message::Notification(lsp_server::Notification {
+                method: "initialized".to_string(),
+                params,
+            }))?;
         debug!("Sent initialized notification");
         Ok(())
     }
@@ -428,15 +433,22 @@ impl QiLanguageServer {
     }
 
     // Notification handlers
-    async fn handle_text_document_did_open(&self, notification: lsp_server::Notification) -> Result<()> {
-        let params: lsp_types::DidOpenTextDocumentParams = serde_json::from_value(notification.params)?;
+    async fn handle_text_document_did_open(
+        &self,
+        notification: lsp_server::Notification,
+    ) -> Result<()> {
+        let params: lsp_types::DidOpenTextDocumentParams =
+            serde_json::from_value(notification.params)?;
 
         let uri = params.text_document.uri.to_string();
         let text = params.text_document.text;
         let language_id = params.text_document.language_id;
 
         if language_id == "qi" {
-            self.documents.write().await.open_document(&uri, text.clone());
+            self.documents
+                .write()
+                .await
+                .open_document(&uri, text.clone());
             {
                 let documents = self.documents.read().await;
                 diagnostics::update_diagnostics(&self.connection, &uri, &text, &documents).await?;
@@ -447,19 +459,27 @@ impl QiLanguageServer {
         Ok(())
     }
 
-    async fn handle_text_document_did_change(&self, notification: lsp_server::Notification) -> Result<()> {
-        let params: lsp_types::DidChangeTextDocumentParams = serde_json::from_value(notification.params)?;
+    async fn handle_text_document_did_change(
+        &self,
+        notification: lsp_server::Notification,
+    ) -> Result<()> {
+        let params: lsp_types::DidChangeTextDocumentParams =
+            serde_json::from_value(notification.params)?;
 
         let uri = params.text_document.uri.to_string();
 
         if let Some(changes) = params.content_changes.first() {
-            self.documents.write().await.update_document(&uri, &changes.text);
+            self.documents
+                .write()
+                .await
+                .update_document(&uri, &changes.text);
 
             // Re-analyze and update diagnostics
             if let Some(document) = self.documents.read().await.get_document(&uri) {
                 let content = document.rope.to_string();
                 let documents = self.documents.read().await;
-                diagnostics::update_diagnostics(&self.connection, &uri, &content, &documents).await?;
+                diagnostics::update_diagnostics(&self.connection, &uri, &content, &documents)
+                    .await?;
                 debug!("Updated document: {}", uri);
             }
         }
@@ -467,8 +487,12 @@ impl QiLanguageServer {
         Ok(())
     }
 
-    async fn handle_text_document_did_close(&self, notification: lsp_server::Notification) -> Result<()> {
-        let params: lsp_types::DidCloseTextDocumentParams = serde_json::from_value(notification.params)?;
+    async fn handle_text_document_did_close(
+        &self,
+        notification: lsp_server::Notification,
+    ) -> Result<()> {
+        let params: lsp_types::DidCloseTextDocumentParams =
+            serde_json::from_value(notification.params)?;
 
         let uri = params.text_document.uri.to_string();
         self.documents.write().await.close_document(&uri);
@@ -477,8 +501,12 @@ impl QiLanguageServer {
         Ok(())
     }
 
-    async fn handle_text_document_did_save(&self, notification: lsp_server::Notification) -> Result<()> {
-        let params: lsp_types::DidSaveTextDocumentParams = serde_json::from_value(notification.params)?;
+    async fn handle_text_document_did_save(
+        &self,
+        notification: lsp_server::Notification,
+    ) -> Result<()> {
+        let params: lsp_types::DidSaveTextDocumentParams =
+            serde_json::from_value(notification.params)?;
 
         let uri = params.text_document.uri.to_string();
         debug!("Saved document: {}", uri);

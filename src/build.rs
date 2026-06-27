@@ -3,10 +3,10 @@
 //! Provides compilation and build services through LSP
 
 use anyhow::Result;
-use log::{debug, info, error};
+use log::{debug, error, info};
+use qi_compiler::QiCompiler;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use qi_compiler::QiCompiler;
 
 /// Build request parameters
 #[derive(Debug, Deserialize)]
@@ -96,7 +96,8 @@ pub fn build_file(uri: &str, mode: &str) -> Result<BuildResult> {
 /// Convert URI to file path
 fn uri_to_path(uri: &str) -> Result<PathBuf> {
     // Remove file:// prefix
-    let path_str = uri.strip_prefix("file://")
+    let path_str = uri
+        .strip_prefix("file://")
         .ok_or_else(|| anyhow::anyhow!("Invalid URI format"))?;
 
     #[cfg(target_os = "windows")]

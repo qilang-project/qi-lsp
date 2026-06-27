@@ -7,9 +7,7 @@
 use anyhow::Result;
 use log::debug;
 use lsp_server::{Connection, Message, Request, Response};
-use lsp_types::{
-    WorkspaceSymbol, WorkspaceSymbolParams, SymbolKind, Location, Range, Position,
-};
+use lsp_types::{Location, Position, Range, SymbolKind, WorkspaceSymbol, WorkspaceSymbolParams};
 
 use crate::document::DocumentManager;
 
@@ -35,7 +33,10 @@ pub async fn handle_workspace_symbols(
     };
 
     connection.sender.send(Message::Response(response))?;
-    debug!("Sent workspace symbol response with {} symbols", symbols_count);
+    debug!(
+        "Sent workspace symbol response with {} symbols",
+        symbols_count
+    );
 
     Ok(())
 }
@@ -120,7 +121,11 @@ fn extract_symbols_from_statement(
                     SymbolKind::FUNCTION,
                     uri,
                     &func_decl.span,
-                    Some(format!("函数 {}({})", func_decl.name, format_parameters(&func_decl.parameters))),
+                    Some(format!(
+                        "函数 {}({})",
+                        func_decl.name,
+                        format_parameters(&func_decl.parameters)
+                    )),
                     document_manager,
                 ));
             }
@@ -128,8 +133,14 @@ fn extract_symbols_from_statement(
         // Async functions are now handled by 函数声明 with is_async flag
         AstNode::变量声明(var_decl) => {
             if matches_query(&var_decl.name, query) {
-                let kind = if var_decl.is_mutable { SymbolKind::VARIABLE } else { SymbolKind::CONSTANT };
-                let type_info = var_decl.type_annotation.as_ref()
+                let kind = if var_decl.is_mutable {
+                    SymbolKind::VARIABLE
+                } else {
+                    SymbolKind::CONSTANT
+                };
+                let type_info = var_decl
+                    .type_annotation
+                    .as_ref()
                     .map(format_type_annotation)
                     .unwrap_or_else(|| "自动推断".to_string());
 
@@ -168,7 +179,11 @@ fn extract_symbols_from_statement(
                             SymbolKind::FIELD,
                             uri,
                             &field.span,
-                            Some(format!("字段: {} ({})", field.name, format_type_annotation(&field.type_annotation))),
+                            Some(format!(
+                                "字段: {} ({})",
+                                field.name,
+                                format_type_annotation(&field.type_annotation)
+                            )),
                             document_manager,
                         ));
                     }
@@ -182,7 +197,11 @@ fn extract_symbols_from_statement(
                             SymbolKind::METHOD,
                             uri,
                             &method.span,
-                            Some(format!("方法: {}({})", method.method_name, format_parameters(&method.parameters))),
+                            Some(format!(
+                                "方法: {}({})",
+                                method.method_name,
+                                format_parameters(&method.parameters)
+                            )),
                             document_manager,
                         ));
                     }
@@ -228,7 +247,11 @@ fn extract_symbols_from_statement(
                     SymbolKind::METHOD,
                     uri,
                     &method_decl.span,
-                    Some(format!("方法: {}({})", method_decl.method_name, format_parameters(&method_decl.parameters))),
+                    Some(format!(
+                        "方法: {}({})",
+                        method_decl.method_name,
+                        format_parameters(&method_decl.parameters)
+                    )),
                     document_manager,
                 ));
             }
@@ -277,10 +300,18 @@ fn create_workspace_symbol(
     document_manager: &DocumentManager,
 ) -> WorkspaceSymbol {
     let location = Location {
-        uri: uri.parse::<lsp_types::Uri>().unwrap_or_else(|_| "file://unknown".parse::<lsp_types::Uri>().unwrap()),
+        uri: uri
+            .parse::<lsp_types::Uri>()
+            .unwrap_or_else(|_| "file://unknown".parse::<lsp_types::Uri>().unwrap()),
         range: span_to_range(span, document_manager).unwrap_or(Range {
-            start: Position { line: 0, character: 0 },
-            end: Position { line: 0, character: 1 },
+            start: Position {
+                line: 0,
+                character: 0,
+            },
+            end: Position {
+                line: 0,
+                character: 1,
+            },
         }),
     };
 
@@ -303,7 +334,9 @@ fn format_parameters(parameters: &[qi_compiler::parser::Parameter]) -> String {
     parameters
         .iter()
         .map(|param| {
-            let type_info = param.type_annotation.as_ref()
+            let type_info = param
+                .type_annotation
+                .as_ref()
                 .map(format_type_annotation)
                 .unwrap_or_else(|| "_".to_string());
             format!("{}: {}", param.name, type_info)
@@ -317,32 +350,31 @@ fn format_type_annotation(type_annotation: &qi_compiler::parser::TypeNode) -> St
     use qi_compiler::parser::TypeNode;
 
     match type_annotation {
-        TypeNode::基础类型(basic_type) => {
-            match basic_type {
-                qi_compiler::parser::BasicType::整数 => "整数".to_string(),
-                qi_compiler::parser::BasicType::长整数 => "长整数".to_string(),
-                qi_compiler::parser::BasicType::短整数 => "短整数".to_string(),
-                qi_compiler::parser::BasicType::字节 => "字节".to_string(),
-                qi_compiler::parser::BasicType::浮点数 => "浮点数".to_string(),
-                qi_compiler::parser::BasicType::布尔 => "布尔".to_string(),
-                qi_compiler::parser::BasicType::字符 => "字符".to_string(),
-                qi_compiler::parser::BasicType::字符串 => "字符串".to_string(),
-                qi_compiler::parser::BasicType::空 => "空".to_string(),
-                qi_compiler::parser::BasicType::数组 => "数组".to_string(),
-                qi_compiler::parser::BasicType::字典 => "字典".to_string(),
-                qi_compiler::parser::BasicType::列表 => "列表".to_string(),
-                qi_compiler::parser::BasicType::集合 => "集合".to_string(),
-                qi_compiler::parser::BasicType::指针 => "指针".to_string(),
-                qi_compiler::parser::BasicType::引用 => "引用".to_string(),
-                qi_compiler::parser::BasicType::可变引用 => "可变引用".to_string(),
-            }
-        }
+        TypeNode::基础类型(basic_type) => match basic_type {
+            qi_compiler::parser::BasicType::整数 => "整数".to_string(),
+            qi_compiler::parser::BasicType::长整数 => "长整数".to_string(),
+            qi_compiler::parser::BasicType::短整数 => "短整数".to_string(),
+            qi_compiler::parser::BasicType::字节 => "字节".to_string(),
+            qi_compiler::parser::BasicType::浮点数 => "浮点数".to_string(),
+            qi_compiler::parser::BasicType::布尔 => "布尔".to_string(),
+            qi_compiler::parser::BasicType::字符 => "字符".to_string(),
+            qi_compiler::parser::BasicType::字符串 => "字符串".to_string(),
+            qi_compiler::parser::BasicType::空 => "空".to_string(),
+            qi_compiler::parser::BasicType::数组 => "数组".to_string(),
+            qi_compiler::parser::BasicType::字典 => "字典".to_string(),
+            qi_compiler::parser::BasicType::列表 => "列表".to_string(),
+            qi_compiler::parser::BasicType::集合 => "集合".to_string(),
+            qi_compiler::parser::BasicType::指针 => "指针".to_string(),
+            qi_compiler::parser::BasicType::引用 => "引用".to_string(),
+            qi_compiler::parser::BasicType::可变引用 => "可变引用".to_string(),
+        },
         TypeNode::自定义类型(name) => name.clone(),
         TypeNode::数组类型(array_type) => {
             format!("[{}]", format_type_annotation(&array_type.element_type))
         }
         TypeNode::函数类型(func_type) => {
-            let params = func_type.parameters
+            let params = func_type
+                .parameters
                 .iter()
                 .map(format_type_annotation)
                 .collect::<Vec<_>>()

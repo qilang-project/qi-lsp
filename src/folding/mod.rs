@@ -194,24 +194,30 @@ mod tests {
     fn folds_consecutive_imports() {
         let src = "包 主程序;\n导入 a;\n导入 b;\n导入 c;\n函数 f() {}\n";
         let r = compute_folding_ranges(src);
-        assert!(r.iter().any(|f| matches!(f.kind, Some(FoldingRangeKind::Imports))
-            && f.start_line == 1
-            && f.end_line == 3));
+        assert!(r
+            .iter()
+            .any(|f| matches!(f.kind, Some(FoldingRangeKind::Imports))
+                && f.start_line == 1
+                && f.end_line == 3));
     }
 
     #[test]
     fn folds_consecutive_comments() {
         let src = "// header line 1\n// header line 2\n// header line 3\n函数 f() {}\n";
         let r = compute_folding_ranges(src);
-        assert!(r.iter().any(|f| matches!(f.kind, Some(FoldingRangeKind::Comment))
-            && f.start_line == 0
-            && f.end_line == 2));
+        assert!(r
+            .iter()
+            .any(|f| matches!(f.kind, Some(FoldingRangeKind::Comment))
+                && f.start_line == 0
+                && f.end_line == 2));
     }
 
     #[test]
     fn ignores_braces_in_strings_and_comments() {
         let src = "// not a fold: {\n变量 s: 字符串 = \"{ inside string }\";\n";
         let r = compute_folding_ranges(src);
-        assert!(r.iter().all(|f| !matches!(f.kind, Some(FoldingRangeKind::Region))));
+        assert!(r
+            .iter()
+            .all(|f| !matches!(f.kind, Some(FoldingRangeKind::Region))));
     }
 }

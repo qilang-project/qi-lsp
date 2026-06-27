@@ -6,9 +6,7 @@
 use anyhow::Result;
 use log::debug;
 use lsp_server::{Connection, Message, Request, Response};
-use lsp_types::{
-    Location, ReferenceParams,
-};
+use lsp_types::{Location, ReferenceParams};
 
 use crate::document::DocumentManager;
 
@@ -25,7 +23,12 @@ pub async fn handle_references(
     let position = params.text_document_position.position;
 
     // Try to find all references
-    let references = find_all_references(&uri, position.into(), params.context.include_declaration, document_manager);
+    let references = find_all_references(
+        &uri,
+        position.into(),
+        params.context.include_declaration,
+        document_manager,
+    );
 
     let response = Response {
         id: request.id,
@@ -138,7 +141,13 @@ fn find_references_in_document(
 
     if let Some(ast) = document_manager.get_document_ast(uri) {
         // Search through the AST for all occurrences of the symbol
-        find_references_in_ast(symbol, uri, &qi_compiler::parser::AstNode::程序((*ast).clone()), &mut references, document_manager);
+        find_references_in_ast(
+            symbol,
+            uri,
+            &qi_compiler::parser::AstNode::程序((*ast).clone()),
+            &mut references,
+            document_manager,
+        );
     }
 
     references
@@ -158,14 +167,18 @@ fn find_references_in_ast(
         // Check if this node itself is a reference to the symbol
         AstNode::标识符表达式(ident_expr) => {
             if ident_expr.name == symbol {
-                if let Some(location) = crate::definition::span_to_location(&ident_expr.span, uri, document_manager) {
+                if let Some(location) =
+                    crate::definition::span_to_location(&ident_expr.span, uri, document_manager)
+                {
                     references.push(location);
                 }
             }
         }
         AstNode::函数调用表达式(func_call) => {
             if func_call.callee == symbol {
-                if let Some(location) = crate::definition::span_to_location(&func_call.span, uri, document_manager) {
+                if let Some(location) =
+                    crate::definition::span_to_location(&func_call.span, uri, document_manager)
+                {
                     references.push(location);
                 }
             }
@@ -176,42 +189,94 @@ fn find_references_in_ast(
         }
         AstNode::方法调用表达式(method_call) => {
             if method_call.method_name == symbol {
-                if let Some(location) = crate::definition::span_to_location(&method_call.span, uri, document_manager) {
+                if let Some(location) =
+                    crate::definition::span_to_location(&method_call.span, uri, document_manager)
+                {
                     references.push(location);
                 }
             }
             // Check object and arguments
-            find_references_in_ast(symbol, uri, &method_call.object, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &method_call.object,
+                references,
+                document_manager,
+            );
             for arg in &method_call.arguments {
                 find_references_in_ast(symbol, uri, arg, references, document_manager);
             }
         }
         AstNode::字段访问表达式(field_access) => {
             if field_access.field == symbol {
-                if let Some(location) = crate::definition::span_to_location(&field_access.span, uri, document_manager) {
+                if let Some(location) =
+                    crate::definition::span_to_location(&field_access.span, uri, document_manager)
+                {
                     references.push(location);
                 }
             }
             // Check object
-            find_references_in_ast(symbol, uri, &field_access.object, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &field_access.object,
+                references,
+                document_manager,
+            );
         }
         AstNode::赋值表达式(assign_expr) => {
             // Check target and value
-            find_references_in_ast(symbol, uri, &assign_expr.target, references, document_manager);
-            find_references_in_ast(symbol, uri, &assign_expr.value, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &assign_expr.target,
+                references,
+                document_manager,
+            );
+            find_references_in_ast(
+                symbol,
+                uri,
+                &assign_expr.value,
+                references,
+                document_manager,
+            );
         }
         AstNode::二元操作表达式(binary_expr) => {
             // Check left and right operands
             find_references_in_ast(symbol, uri, &binary_expr.left, references, document_manager);
-            find_references_in_ast(symbol, uri, &binary_expr.right, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &binary_expr.right,
+                references,
+                document_manager,
+            );
         }
         AstNode::数组访问表达式(array_access) => {
             // Check array and index
-            find_references_in_ast(symbol, uri, &array_access.array, references, document_manager);
-            find_references_in_ast(symbol, uri, &array_access.index, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &array_access.array,
+                references,
+                document_manager,
+            );
+            find_references_in_ast(
+                symbol,
+                uri,
+                &array_access.index,
+                references,
+                document_manager,
+            );
         }
         AstNode::表达式语句(expr_stmt) => {
-            find_references_in_ast(symbol, uri, &expr_stmt.expression, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &expr_stmt.expression,
+                references,
+                document_manager,
+            );
         }
         AstNode::返回语句(return_stmt) => {
             if let Some(value) = &return_stmt.value {
@@ -219,7 +284,13 @@ fn find_references_in_ast(
             }
         }
         AstNode::如果语句(if_stmt) => {
-            find_references_in_ast(symbol, uri, &if_stmt.condition, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &if_stmt.condition,
+                references,
+                document_manager,
+            );
             for stmt in &if_stmt.then_branch {
                 find_references_in_ast(symbol, uri, stmt, references, document_manager);
             }
@@ -233,7 +304,13 @@ fn find_references_in_ast(
             }
         }
         AstNode::当语句(while_stmt) => {
-            find_references_in_ast(symbol, uri, &while_stmt.condition, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &while_stmt.condition,
+                references,
+                document_manager,
+            );
             for stmt in &while_stmt.body {
                 find_references_in_ast(symbol, uri, stmt, references, document_manager);
             }
@@ -264,15 +341,39 @@ fn find_references_in_ast(
         AstNode::结构体声明(struct_decl) => {
             // Search in struct methods
             for method in &struct_decl.methods {
-                find_references_in_ast(symbol, uri, &qi_compiler::parser::AstNode::方法声明(method.clone()), references, document_manager);
+                find_references_in_ast(
+                    symbol,
+                    uri,
+                    &qi_compiler::parser::AstNode::方法声明(method.clone()),
+                    references,
+                    document_manager,
+                );
             }
         }
         AstNode::等待表达式(await_expr) => {
-            find_references_in_ast(symbol, uri, &await_expr.expression, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &await_expr.expression,
+                references,
+                document_manager,
+            );
         }
         AstNode::字符串连接表达式(string_concat) => {
-            find_references_in_ast(symbol, uri, &string_concat.left, references, document_manager);
-            find_references_in_ast(symbol, uri, &string_concat.right, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &string_concat.left,
+                references,
+                document_manager,
+            );
+            find_references_in_ast(
+                symbol,
+                uri,
+                &string_concat.right,
+                references,
+                document_manager,
+            );
         }
         AstNode::结构体实例化表达式(struct_literal) => {
             for field in &struct_literal.fields {
@@ -285,10 +386,22 @@ fn find_references_in_ast(
             }
         }
         AstNode::取地址表达式(address_of_expr) => {
-            find_references_in_ast(symbol, uri, &address_of_expr.expression, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &address_of_expr.expression,
+                references,
+                document_manager,
+            );
         }
         AstNode::解引用表达式(dereference_expr) => {
-            find_references_in_ast(symbol, uri, &dereference_expr.expression, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &dereference_expr.expression,
+                references,
+                document_manager,
+            );
         }
         // Add other node types as needed
         _ => {}

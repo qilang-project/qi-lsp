@@ -8,9 +8,7 @@
 use anyhow::Result;
 use log::debug;
 use lsp_server::{Connection, Message, Request, Response};
-use lsp_types::{
-    Hover, HoverContents, HoverParams, MarkedString, Position,
-};
+use lsp_types::{Hover, HoverContents, HoverParams, MarkedString, Position};
 
 use crate::document::DocumentManager;
 
@@ -23,7 +21,11 @@ pub async fn handle_hover(
     debug!("Handling hover request");
 
     let params: HoverParams = serde_json::from_value(request.params)?;
-    let uri = params.text_document_position_params.text_document.uri.to_string();
+    let uri = params
+        .text_document_position_params
+        .text_document
+        .uri
+        .to_string();
     let position = params.text_document_position_params.position;
 
     // Try to get hover information
@@ -99,7 +101,14 @@ mod tests {
     fn hover_on_cjk_keyword_returns_info() {
         let (dm, uri) = mgr_with("包 主程序;\n变量 x = 1;\n");
         // Cursor inside 变量 on line 1
-        let hover = get_hover_info(&uri, Position { line: 1, character: 1 }, &dm);
+        let hover = get_hover_info(
+            &uri,
+            Position {
+                line: 1,
+                character: 1,
+            },
+            &dm,
+        );
         assert!(hover.is_some(), "hover on 变量 should match keyword");
     }
 
@@ -109,7 +118,14 @@ mod tests {
         // panicked when the cursor landed inside any CJK identifier or near one.
         let (dm, uri) = mgr_with("变量 名字 = \"小李\";\n");
         for ch_idx in 0..14 {
-            let _ = get_hover_info(&uri, Position { line: 0, character: ch_idx }, &dm);
+            let _ = get_hover_info(
+                &uri,
+                Position {
+                    line: 0,
+                    character: ch_idx,
+                },
+                &dm,
+            );
         }
     }
 
@@ -118,7 +134,14 @@ mod tests {
         let (dm, uri) = mgr_with("函数 计算() {}\n");
         // Inside 计算 — not a keyword, should fall through to AST lookup; AST may or
         // may not return something, but the call must not panic.
-        let _ = get_hover_info(&uri, Position { line: 0, character: 3 }, &dm);
+        let _ = get_hover_info(
+            &uri,
+            Position {
+                line: 0,
+                character: 3,
+            },
+            &dm,
+        );
     }
 }
 
@@ -224,11 +247,24 @@ struct SymbolInfo {
 /// Types of symbols for hover
 #[derive(Debug, Clone)]
 enum SymbolType {
-    Variable { is_mutable: bool, var_type: Option<String> },
-    Function { parameters: Vec<String>, return_type: Option<String> },
-    Struct { fields: Vec<String> },
-    Enum { variants: Vec<String> },
-    Method { parameters: Vec<String>, return_type: Option<String> },
+    Variable {
+        is_mutable: bool,
+        var_type: Option<String>,
+    },
+    Function {
+        parameters: Vec<String>,
+        return_type: Option<String>,
+    },
+    Struct {
+        fields: Vec<String>,
+    },
+    Enum {
+        variants: Vec<String>,
+    },
+    Method {
+        parameters: Vec<String>,
+        return_type: Option<String>,
+    },
     Parameter,
     Type,
 }
@@ -259,7 +295,9 @@ fn resolve_symbol_in_statement(
     match statement {
         AstNode::变量声明(var_decl) => {
             if var_decl.name == symbol_name {
-                let var_type = var_decl.type_annotation.as_ref()
+                let var_type = var_decl
+                    .type_annotation
+                    .as_ref()
                     .map(format_type_annotation);
                 let description = if var_decl.is_mutable {
                     format!("可变变量: {}", var_decl.name)
@@ -281,19 +319,28 @@ fn resolve_symbol_in_statement(
         }
         AstNode::函数声明(func_decl) => {
             if func_decl.name == symbol_name {
-                let parameters = func_decl.parameters
+                let parameters = func_decl
+                    .parameters
                     .iter()
-                    .map(|p| format!("{}: {}", p.name,
-                        p.type_annotation.as_ref()
-                            .map(format_type_annotation)
-                            .unwrap_or_else(|| "_".to_string())))
+                    .map(|p| {
+                        format!(
+                            "{}: {}",
+                            p.name,
+                            p.type_annotation
+                                .as_ref()
+                                .map(format_type_annotation)
+                                .unwrap_or_else(|| "_".to_string())
+                        )
+                    })
                     .collect();
-                let return_type = func_decl.return_type.as_ref()
-                    .map(format_type_annotation);
+                let return_type = func_decl.return_type.as_ref().map(format_type_annotation);
 
                 return Some(SymbolInfo {
                     name: func_decl.name.clone(),
-                    symbol_type: SymbolType::Function { parameters, return_type },
+                    symbol_type: SymbolType::Function {
+                        parameters,
+                        return_type,
+                    },
                     description: format!("函数: {}", func_decl.name),
                     documentation: Some("函数声明".to_string()),
                     span: func_decl.span,
@@ -303,7 +350,8 @@ fn resolve_symbol_in_statement(
         // Async functions are now handled by 函数声明 with is_async flag
         AstNode::结构体声明(struct_decl) => {
             if struct_decl.name == symbol_name {
-                let fields = struct_decl.fields
+                let fields = struct_decl
+                    .fields
                     .iter()
                     .map(|f| format!("{}: {}", f.name, format_type_annotation(&f.type_annotation)))
                     .collect();
@@ -319,10 +367,7 @@ fn resolve_symbol_in_statement(
         }
         AstNode::枚举声明(enum_decl) => {
             if enum_decl.name == symbol_name {
-                let variants = enum_decl.variants
-                    .iter()
-                    .map(|v| v.name.clone())
-                    .collect();
+                let variants = enum_decl.variants.iter().map(|v| v.name.clone()).collect();
 
                 return Some(SymbolInfo {
                     name: enum_decl.name.clone(),
@@ -335,20 +380,32 @@ fn resolve_symbol_in_statement(
         }
         AstNode::方法声明(method_decl) => {
             if method_decl.method_name == symbol_name {
-                let parameters = method_decl.parameters
+                let parameters = method_decl
+                    .parameters
                     .iter()
-                    .map(|p| format!("{}: {}", p.name,
-                        p.type_annotation.as_ref()
-                            .map(format_type_annotation)
-                            .unwrap_or_else(|| "_".to_string())))
+                    .map(|p| {
+                        format!(
+                            "{}: {}",
+                            p.name,
+                            p.type_annotation
+                                .as_ref()
+                                .map(format_type_annotation)
+                                .unwrap_or_else(|| "_".to_string())
+                        )
+                    })
                     .collect();
-                let return_type = method_decl.return_type.as_ref()
-                    .map(format_type_annotation);
+                let return_type = method_decl.return_type.as_ref().map(format_type_annotation);
 
                 return Some(SymbolInfo {
                     name: method_decl.method_name.clone(),
-                    symbol_type: SymbolType::Method { parameters, return_type },
-                    description: format!("方法: {}.{}", method_decl.receiver_type, method_decl.method_name),
+                    symbol_type: SymbolType::Method {
+                        parameters,
+                        return_type,
+                    },
+                    description: format!(
+                        "方法: {}.{}",
+                        method_decl.receiver_type, method_decl.method_name
+                    ),
                     documentation: Some("方法声明".to_string()),
                     span: method_decl.span,
                 });
@@ -421,17 +478,26 @@ fn create_symbol_hover(symbol_name: &str, symbol_info: SymbolInfo) -> Hover {
     let mut content = Vec::new();
 
     // Add symbol type and description
-    content.push(MarkedString::String(format!("**{}**", symbol_info.description)));
+    content.push(MarkedString::String(format!(
+        "**{}**",
+        symbol_info.description
+    )));
 
     // Add detailed information based on symbol type
     match symbol_info.symbol_type {
-        SymbolType::Variable { is_mutable, var_type } => {
+        SymbolType::Variable {
+            is_mutable,
+            var_type,
+        } => {
             let mutability = if is_mutable { "可变" } else { "不可变" };
             let type_info = var_type.unwrap_or_else(|| "自动推断".to_string());
             content.push(MarkedString::String(format!("类型: {}", type_info)));
             content.push(MarkedString::String(format!("可变性: {}", mutability)));
         }
-        SymbolType::Function { parameters, return_type } => {
+        SymbolType::Function {
+            parameters,
+            return_type,
+        } => {
             let params_str = if parameters.is_empty() {
                 String::new()
             } else {
@@ -441,9 +507,15 @@ fn create_symbol_hover(symbol_name: &str, symbol_info: SymbolInfo) -> Hover {
                 .map(|t| format!(" -> {}", t))
                 .unwrap_or_default();
 
-            content.push(MarkedString::String(format!("```qi\n{}{}{}\n```", symbol_name, params_str, return_str)));
+            content.push(MarkedString::String(format!(
+                "```qi\n{}{}{}\n```",
+                symbol_name, params_str, return_str
+            )));
         }
-        SymbolType::Method { parameters, return_type } => {
+        SymbolType::Method {
+            parameters,
+            return_type,
+        } => {
             let params_str = if parameters.is_empty() {
                 String::new()
             } else {
@@ -453,7 +525,10 @@ fn create_symbol_hover(symbol_name: &str, symbol_info: SymbolInfo) -> Hover {
                 .map(|t| format!(" -> {}", t))
                 .unwrap_or_default();
 
-            content.push(MarkedString::String(format!("```qi\n{}{}{}\n```", symbol_name, params_str, return_str)));
+            content.push(MarkedString::String(format!(
+                "```qi\n{}{}{}\n```",
+                symbol_name, params_str, return_str
+            )));
         }
         SymbolType::Struct { fields } => {
             if !fields.is_empty() {
@@ -497,32 +572,31 @@ fn format_type_annotation(type_annotation: &qi_compiler::parser::TypeNode) -> St
     use qi_compiler::parser::TypeNode;
 
     match type_annotation {
-        TypeNode::基础类型(basic_type) => {
-            match basic_type {
-                qi_compiler::parser::BasicType::整数 => "整数".to_string(),
-                qi_compiler::parser::BasicType::长整数 => "长整数".to_string(),
-                qi_compiler::parser::BasicType::短整数 => "短整数".to_string(),
-                qi_compiler::parser::BasicType::字节 => "字节".to_string(),
-                qi_compiler::parser::BasicType::浮点数 => "浮点数".to_string(),
-                qi_compiler::parser::BasicType::布尔 => "布尔".to_string(),
-                qi_compiler::parser::BasicType::字符 => "字符".to_string(),
-                qi_compiler::parser::BasicType::字符串 => "字符串".to_string(),
-                qi_compiler::parser::BasicType::空 => "空".to_string(),
-                qi_compiler::parser::BasicType::数组 => "数组".to_string(),
-                qi_compiler::parser::BasicType::字典 => "字典".to_string(),
-                qi_compiler::parser::BasicType::列表 => "列表".to_string(),
-                qi_compiler::parser::BasicType::集合 => "集合".to_string(),
-                qi_compiler::parser::BasicType::指针 => "指针".to_string(),
-                qi_compiler::parser::BasicType::引用 => "引用".to_string(),
-                qi_compiler::parser::BasicType::可变引用 => "可变引用".to_string(),
-            }
-        }
+        TypeNode::基础类型(basic_type) => match basic_type {
+            qi_compiler::parser::BasicType::整数 => "整数".to_string(),
+            qi_compiler::parser::BasicType::长整数 => "长整数".to_string(),
+            qi_compiler::parser::BasicType::短整数 => "短整数".to_string(),
+            qi_compiler::parser::BasicType::字节 => "字节".to_string(),
+            qi_compiler::parser::BasicType::浮点数 => "浮点数".to_string(),
+            qi_compiler::parser::BasicType::布尔 => "布尔".to_string(),
+            qi_compiler::parser::BasicType::字符 => "字符".to_string(),
+            qi_compiler::parser::BasicType::字符串 => "字符串".to_string(),
+            qi_compiler::parser::BasicType::空 => "空".to_string(),
+            qi_compiler::parser::BasicType::数组 => "数组".to_string(),
+            qi_compiler::parser::BasicType::字典 => "字典".to_string(),
+            qi_compiler::parser::BasicType::列表 => "列表".to_string(),
+            qi_compiler::parser::BasicType::集合 => "集合".to_string(),
+            qi_compiler::parser::BasicType::指针 => "指针".to_string(),
+            qi_compiler::parser::BasicType::引用 => "引用".to_string(),
+            qi_compiler::parser::BasicType::可变引用 => "可变引用".to_string(),
+        },
         TypeNode::自定义类型(name) => name.clone(),
         TypeNode::数组类型(array_type) => {
             format!("[{}]", format_type_annotation(&array_type.element_type))
         }
         TypeNode::函数类型(func_type) => {
-            let params = func_type.parameters
+            let params = func_type
+                .parameters
                 .iter()
                 .map(format_type_annotation)
                 .collect::<Vec<_>>()

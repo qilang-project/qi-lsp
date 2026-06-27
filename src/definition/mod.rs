@@ -8,9 +8,7 @@
 use anyhow::Result;
 use log::debug;
 use lsp_server::{Connection, Message, Request, Response};
-use lsp_types::{
-    GotoDefinitionParams, GotoDefinitionResponse, Location, Position, Range, Uri,
-};
+use lsp_types::{GotoDefinitionParams, GotoDefinitionResponse, Location, Position, Range, Uri};
 
 use crate::document::DocumentManager;
 
@@ -23,7 +21,11 @@ pub async fn handle_definition(
     debug!("Handling definition request");
 
     let params: GotoDefinitionParams = serde_json::from_value(request.params)?;
-    let uri = params.text_document_position_params.text_document.uri.to_string();
+    let uri = params
+        .text_document_position_params
+        .text_document
+        .uri
+        .to_string();
     let position = params.text_document_position_params.position;
 
     // Try to find the definition
@@ -53,7 +55,10 @@ fn find_definition(
     // Check if this is a method call (e.g., "工具包.加法")
     // Get the full context including the object before the dot
     if let Some(method_call_info) = get_method_call_info(uri, position, document_manager) {
-        debug!("Method call detected: {}.{}", method_call_info.0, method_call_info.1);
+        debug!(
+            "Method call detected: {}.{}",
+            method_call_info.0, method_call_info.1
+        );
 
         // Try to find the package/module
         if let Some(ast) = document_manager.get_document_ast(uri) {
@@ -67,7 +72,7 @@ fn find_definition(
                             &method_call_info.1,
                             &import.module_path,
                             uri,
-                            document_manager
+                            document_manager,
                         ) {
                             return Some(GotoDefinitionResponse::Scalar(location));
                         }
@@ -89,7 +94,9 @@ fn find_definition(
     for other_uri in all_uris {
         if other_uri != uri {
             if let Some(ast) = document_manager.get_document_ast(&other_uri) {
-                if let Some(location) = find_definition_in_ast(&word, &other_uri, &ast, document_manager) {
+                if let Some(location) =
+                    find_definition_in_ast(&word, &other_uri, &ast, document_manager)
+                {
                     return Some(GotoDefinitionResponse::Scalar(location));
                 }
             }
@@ -129,14 +136,28 @@ mod tests {
         let (dm, uri) = mgr_with("变量 r = 工具包.加法(1, 2);\n");
         // line:  变 量 ␣ r ␣ = ␣ 工 具 包 . 加 法 ( ...
         // char:   0  1 2 3 4 5 6 7 8 9 10 11 12 13
-        let info = get_method_call_info(&uri, Position { line: 0, character: 12 }, &dm);
+        let info = get_method_call_info(
+            &uri,
+            Position {
+                line: 0,
+                character: 12,
+            },
+            &dm,
+        );
         assert_eq!(info, Some(("工具包".to_string(), "加法".to_string())));
     }
 
     #[test]
     fn method_call_info_none_when_no_dot() {
         let (dm, uri) = mgr_with("函数 计算() {}\n");
-        let info = get_method_call_info(&uri, Position { line: 0, character: 4 }, &dm);
+        let info = get_method_call_info(
+            &uri,
+            Position {
+                line: 0,
+                character: 4,
+            },
+            &dm,
+        );
         assert_eq!(info, None);
     }
 
@@ -148,7 +169,10 @@ mod tests {
             for col in 0..30u32 {
                 let _ = find_definition(
                     &uri,
-                    Position { line, character: col },
+                    Position {
+                        line,
+                        character: col,
+                    },
                     &dm,
                 );
             }
@@ -167,7 +191,11 @@ fn get_method_call_info(
     document_manager: &DocumentManager,
 ) -> Option<(String, String)> {
     let line = document_manager.get_line_content(uri, position.line as usize)?;
-    let chars: Vec<char> = line.trim_end_matches('\n').trim_end_matches('\r').chars().collect();
+    let chars: Vec<char> = line
+        .trim_end_matches('\n')
+        .trim_end_matches('\r')
+        .chars()
+        .collect();
     let char_pos = position.character as usize;
     if char_pos > chars.len() {
         return None;
@@ -310,8 +338,14 @@ fn find_imported_package_location(
                     return Some(Location {
                         uri: package_uri,
                         range: Range {
-                            start: Position { line: 0, character: 0 },
-                            end: Position { line: 0, character: 0 },
+                            start: Position {
+                                line: 0,
+                                character: 0,
+                            },
+                            end: Position {
+                                line: 0,
+                                character: 0,
+                            },
                         },
                     });
                 }
@@ -324,7 +358,10 @@ fn find_imported_package_location(
 
 /// Resolve module path to possible file paths
 /// Follows the same resolution order as the Qi compiler
-fn resolve_module_path(module_path: &[String], current_dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+fn resolve_module_path(
+    module_path: &[String],
+    current_dir: &std::path::Path,
+) -> Vec<std::path::PathBuf> {
     let mut possible_paths = Vec::new();
 
     if module_path.is_empty() {
@@ -364,13 +401,17 @@ fn resolve_module_path(module_path: &[String], current_dir: &std::path::Path) ->
         }
 
         // 4. Try as subdirectory: 包名/包名.qi
-        let subdir_path = current_dir.join(first_segment).join(format!("{}.qi", first_segment));
+        let subdir_path = current_dir
+            .join(first_segment)
+            .join(format!("{}.qi", first_segment));
         possible_paths.push(subdir_path);
 
         // 5. Try QI_PACKAGES_PATH environment variable
         if let Ok(package_root) = std::env::var("QI_PACKAGES_PATH") {
             let packages_root = std::path::Path::new(&package_root);
-            let package_path = packages_root.join(first_segment).join(format!("{}.qi", first_segment));
+            let package_path = packages_root
+                .join(first_segment)
+                .join(format!("{}.qi", first_segment));
             possible_paths.push(package_path);
         }
 
@@ -425,7 +466,8 @@ fn find_symbol_in_imported_package(
     document_manager: &DocumentManager,
 ) -> Option<Location> {
     // First find the package file
-    let package_location = find_imported_package_location(module_path, current_uri, document_manager)?;
+    let package_location =
+        find_imported_package_location(module_path, current_uri, document_manager)?;
     let package_uri = package_location.uri.to_string();
 
     // Get the AST of the imported package
@@ -448,7 +490,9 @@ pub fn find_definition_in_ast(
         let module_name = import.module_path.last()?;
         if module_name == symbol {
             // Try to find the imported package file
-            if let Some(location) = find_imported_package_location(&import.module_path, uri, document_manager) {
+            if let Some(location) =
+                find_imported_package_location(&import.module_path, uri, document_manager)
+            {
                 return Some(location);
             }
         }
@@ -457,7 +501,12 @@ pub fn find_definition_in_ast(
         if let Some(items) = &import.items {
             if items.contains(&symbol.to_string()) {
                 // Find the definition in the imported package
-                if let Some(location) = find_symbol_in_imported_package(symbol, &import.module_path, uri, document_manager) {
+                if let Some(location) = find_symbol_in_imported_package(
+                    symbol,
+                    &import.module_path,
+                    uri,
+                    document_manager,
+                ) {
                     return Some(location);
                 }
             }
@@ -466,7 +515,9 @@ pub fn find_definition_in_ast(
 
     // Search through the AST for the symbol definition
     for statement in &ast.statements {
-        if let Some(location) = search_statement_for_definition(symbol, uri, statement, document_manager) {
+        if let Some(location) =
+            search_statement_for_definition(symbol, uri, statement, document_manager)
+        {
             return Some(location);
         }
     }
@@ -524,7 +575,9 @@ fn search_statement_for_definition(
         AstNode::块语句(block_stmt) => {
             // Search recursively in block statements
             for stmt in &block_stmt.statements {
-                if let Some(location) = search_statement_for_definition(symbol, uri, stmt, document_manager) {
+                if let Some(location) =
+                    search_statement_for_definition(symbol, uri, stmt, document_manager)
+                {
                     return Some(location);
                 }
             }
@@ -532,45 +585,65 @@ fn search_statement_for_definition(
         AstNode::如果语句(if_stmt) => {
             // Search in then branch
             for stmt in &if_stmt.then_branch {
-                if let Some(location) = search_statement_for_definition(symbol, uri, stmt, document_manager) {
+                if let Some(location) =
+                    search_statement_for_definition(symbol, uri, stmt, document_manager)
+                {
                     return Some(location);
                 }
             }
             // Search in else branch
             if let Some(else_branch) = &if_stmt.else_branch {
-                if let Some(location) = search_statement_for_definition(symbol, uri, else_branch, document_manager) {
+                if let Some(location) =
+                    search_statement_for_definition(symbol, uri, else_branch, document_manager)
+                {
                     return Some(location);
                 }
             }
         }
         AstNode::当语句(while_stmt) => {
             for stmt in &while_stmt.body {
-                if let Some(location) = search_statement_for_definition(symbol, uri, stmt, document_manager) {
+                if let Some(location) =
+                    search_statement_for_definition(symbol, uri, stmt, document_manager)
+                {
                     return Some(location);
                 }
             }
         }
         AstNode::对于语句(for_stmt) => {
             for stmt in &for_stmt.body {
-                if let Some(location) = search_statement_for_definition(symbol, uri, stmt, document_manager) {
+                if let Some(location) =
+                    search_statement_for_definition(symbol, uri, stmt, document_manager)
+                {
                     return Some(location);
                 }
             }
         }
         AstNode::循环语句(loop_stmt) => {
             for stmt in &loop_stmt.body {
-                if let Some(location) = search_statement_for_definition(symbol, uri, stmt, document_manager) {
+                if let Some(location) =
+                    search_statement_for_definition(symbol, uri, stmt, document_manager)
+                {
                     return Some(location);
                 }
             }
         }
         AstNode::取地址表达式(address_of_expr) => {
             // Search inside address-of expression
-            return search_statement_for_definition(symbol, uri, &address_of_expr.expression, document_manager);
+            return search_statement_for_definition(
+                symbol,
+                uri,
+                &address_of_expr.expression,
+                document_manager,
+            );
         }
         AstNode::解引用表达式(dereference_expr) => {
             // Search inside dereference expression
-            return search_statement_for_definition(symbol, uri, &dereference_expr.expression, document_manager);
+            return search_statement_for_definition(
+                symbol,
+                uri,
+                &dereference_expr.expression,
+                document_manager,
+            );
         }
         // Handle other statement types as needed
         _ => {}
@@ -660,7 +733,12 @@ pub fn find_references(
     for other_uri in all_uris {
         if other_uri != uri {
             if let Some(ast) = document_manager.get_document_ast(&other_uri) {
-                references.extend(find_symbol_references(symbol, &other_uri, &ast, document_manager));
+                references.extend(find_symbol_references(
+                    symbol,
+                    &other_uri,
+                    &ast,
+                    document_manager,
+                ));
             }
         }
     }
@@ -677,7 +755,13 @@ fn find_symbol_references(
 ) -> Vec<Location> {
     let mut references = Vec::new();
     // Full AST traversal to find all references
-    find_references_in_ast(symbol, uri, &qi_compiler::parser::AstNode::程序((*ast).clone()), &mut references, document_manager);
+    find_references_in_ast(
+        symbol,
+        uri,
+        &qi_compiler::parser::AstNode::程序((*ast).clone()),
+        &mut references,
+        document_manager,
+    );
     references
 }
 
@@ -718,32 +802,69 @@ fn find_references_in_ast(
                 }
             }
             // Check object and arguments
-            find_references_in_ast(symbol, uri, &method_call.object, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &method_call.object,
+                references,
+                document_manager,
+            );
             for arg in &method_call.arguments {
                 find_references_in_ast(symbol, uri, arg, references, document_manager);
             }
         }
         AstNode::字段访问表达式(field_access) => {
             if field_access.field == symbol {
-                if let Some(location) = span_to_location(&field_access.span, uri, document_manager) {
+                if let Some(location) = span_to_location(&field_access.span, uri, document_manager)
+                {
                     references.push(location);
                 }
             }
             // Check object
-            find_references_in_ast(symbol, uri, &field_access.object, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &field_access.object,
+                references,
+                document_manager,
+            );
         }
         AstNode::赋值表达式(assign_expr) => {
             // Check target and value
-            find_references_in_ast(symbol, uri, &assign_expr.target, references, document_manager);
-            find_references_in_ast(symbol, uri, &assign_expr.value, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &assign_expr.target,
+                references,
+                document_manager,
+            );
+            find_references_in_ast(
+                symbol,
+                uri,
+                &assign_expr.value,
+                references,
+                document_manager,
+            );
         }
         AstNode::二元操作表达式(binary_expr) => {
             // Check left and right operands
             find_references_in_ast(symbol, uri, &binary_expr.left, references, document_manager);
-            find_references_in_ast(symbol, uri, &binary_expr.right, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &binary_expr.right,
+                references,
+                document_manager,
+            );
         }
         AstNode::表达式语句(expr_stmt) => {
-            find_references_in_ast(symbol, uri, &expr_stmt.expression, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &expr_stmt.expression,
+                references,
+                document_manager,
+            );
         }
         AstNode::返回语句(return_stmt) => {
             if let Some(value) = &return_stmt.value {
@@ -757,7 +878,13 @@ fn find_references_in_ast(
             }
         }
         AstNode::如果语句(if_stmt) => {
-            find_references_in_ast(symbol, uri, &if_stmt.condition, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &if_stmt.condition,
+                references,
+                document_manager,
+            );
             for stmt in &if_stmt.then_branch {
                 find_references_in_ast(symbol, uri, stmt, references, document_manager);
             }
@@ -766,7 +893,13 @@ fn find_references_in_ast(
             }
         }
         AstNode::当语句(while_stmt) => {
-            find_references_in_ast(symbol, uri, &while_stmt.condition, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &while_stmt.condition,
+                references,
+                document_manager,
+            );
             for stmt in &while_stmt.body {
                 find_references_in_ast(symbol, uri, stmt, references, document_manager);
             }
@@ -798,15 +931,39 @@ fn find_references_in_ast(
         AstNode::结构体声明(struct_decl) => {
             // Search in struct methods
             for method in &struct_decl.methods {
-                find_references_in_ast(symbol, uri, &AstNode::方法声明(method.clone()), references, document_manager);
+                find_references_in_ast(
+                    symbol,
+                    uri,
+                    &AstNode::方法声明(method.clone()),
+                    references,
+                    document_manager,
+                );
             }
         }
         AstNode::等待表达式(await_expr) => {
-            find_references_in_ast(symbol, uri, &await_expr.expression, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &await_expr.expression,
+                references,
+                document_manager,
+            );
         }
         AstNode::字符串连接表达式(string_concat) => {
-            find_references_in_ast(symbol, uri, &string_concat.left, references, document_manager);
-            find_references_in_ast(symbol, uri, &string_concat.right, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &string_concat.left,
+                references,
+                document_manager,
+            );
+            find_references_in_ast(
+                symbol,
+                uri,
+                &string_concat.right,
+                references,
+                document_manager,
+            );
         }
         AstNode::结构体实例化表达式(struct_literal) => {
             for field in &struct_literal.fields {
@@ -819,10 +976,22 @@ fn find_references_in_ast(
             }
         }
         AstNode::取地址表达式(address_of_expr) => {
-            find_references_in_ast(symbol, uri, &address_of_expr.expression, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &address_of_expr.expression,
+                references,
+                document_manager,
+            );
         }
         AstNode::解引用表达式(dereference_expr) => {
-            find_references_in_ast(symbol, uri, &dereference_expr.expression, references, document_manager);
+            find_references_in_ast(
+                symbol,
+                uri,
+                &dereference_expr.expression,
+                references,
+                document_manager,
+            );
         }
         _ => {}
     }

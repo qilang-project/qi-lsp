@@ -9,8 +9,7 @@ use anyhow::Result;
 use log::{debug, warn};
 use lsp_server::{Connection, Message};
 use lsp_types::{
-    Diagnostic, DiagnosticSeverity, PublishDiagnosticsParams, Position, Range,
-    NumberOrString,
+    Diagnostic, DiagnosticSeverity, NumberOrString, Position, PublishDiagnosticsParams, Range,
 };
 use qi_compiler::lexer::tokens::Span;
 use qi_compiler::parser::ParseError;
@@ -88,10 +87,12 @@ pub async fn update_diagnostics(
         version: None,
     };
 
-    connection.sender.send(Message::Notification(lsp_server::Notification {
-        method: "textDocument/publishDiagnostics".to_string(),
-        params: serde_json::to_value(params)?,
-    }))?;
+    connection
+        .sender
+        .send(Message::Notification(lsp_server::Notification {
+            method: "textDocument/publishDiagnostics".to_string(),
+            params: serde_json::to_value(params)?,
+        }))?;
 
     debug!("Published {} diagnostics for {}", diagnostics.len(), uri);
     Ok(())
@@ -104,12 +105,16 @@ fn convert_parse_error_to_diagnostic(
 ) -> Option<Diagnostic> {
     // Extract line and column numbers from the error (1-based → 0-based conversion)
     let (line, col, message) = match parse_error {
-        ParseError::UnexpectedToken(token_kind, line, col) => {
-            (*line as u32, *col as u32, format!("意外的标记: {:?}", token_kind))
-        }
-        ParseError::ExpectedToken(expected, found, line, col) => {
-            (*line as u32, *col as u32, format!("期望 {:?} 但找到 {:?}", expected, found))
-        }
+        ParseError::UnexpectedToken(token_kind, line, col) => (
+            *line as u32,
+            *col as u32,
+            format!("意外的标记: {:?}", token_kind),
+        ),
+        ParseError::ExpectedToken(expected, found, line, col) => (
+            *line as u32,
+            *col as u32,
+            format!("期望 {:?} 但找到 {:?}", expected, found),
+        ),
         ParseError::InvalidSyntax(msg, line, col) => {
             (*line as u32, *col as u32, format!("语法错误: {}", msg))
         }
@@ -133,8 +138,14 @@ fn convert_parse_error_to_diagnostic(
 
     let diagnostic = Diagnostic {
         range: Range {
-            start: Position { line: line_0, character: col_0 },
-            end: Position { line: line_0, character: col_0 + 1 },
+            start: Position {
+                line: line_0,
+                character: col_0,
+            },
+            end: Position {
+                line: line_0,
+                character: col_0 + 1,
+            },
         },
         severity: Some(DiagnosticSeverity::ERROR),
         code: Some(NumberOrString::String("parse-error".to_string())),
@@ -215,37 +226,21 @@ pub fn create_semantic_diagnostic(
 }
 
 /// Create a diagnostic for a warning
-pub fn create_warning_diagnostic(
-    message: &str,
-    range: Range,
-    code: &str,
-) -> Diagnostic {
+pub fn create_warning_diagnostic(message: &str, range: Range, code: &str) -> Diagnostic {
     create_semantic_diagnostic(message, range, DiagnosticSeverity::WARNING, code)
 }
 
 /// Create a diagnostic for an error
-pub fn create_error_diagnostic(
-    message: &str,
-    range: Range,
-    code: &str,
-) -> Diagnostic {
+pub fn create_error_diagnostic(message: &str, range: Range, code: &str) -> Diagnostic {
     create_semantic_diagnostic(message, range, DiagnosticSeverity::ERROR, code)
 }
 
 /// Create a diagnostic for an information message
-pub fn create_info_diagnostic(
-    message: &str,
-    range: Range,
-    code: &str,
-) -> Diagnostic {
+pub fn create_info_diagnostic(message: &str, range: Range, code: &str) -> Diagnostic {
     create_semantic_diagnostic(message, range, DiagnosticSeverity::INFORMATION, code)
 }
 
 /// Create a diagnostic for a hint
-pub fn create_hint_diagnostic(
-    message: &str,
-    range: Range,
-    code: &str,
-) -> Diagnostic {
+pub fn create_hint_diagnostic(message: &str, range: Range, code: &str) -> Diagnostic {
     create_semantic_diagnostic(message, range, DiagnosticSeverity::HINT, code)
 }

@@ -70,15 +70,24 @@ pub fn line_before_cursor(
 /// Build an LSP Range covering chars [start..end] on `line`.
 pub fn char_range_on_line(line: u32, char_start: usize, char_end: usize) -> lsp_types::Range {
     lsp_types::Range {
-        start: lsp_types::Position { line, character: char_start as u32 },
-        end: lsp_types::Position { line, character: char_end as u32 },
+        start: lsp_types::Position {
+            line,
+            character: char_start as u32,
+        },
+        end: lsp_types::Position {
+            line,
+            character: char_end as u32,
+        },
     }
 }
 
 /// Convenience: turn a DocumentPosition into LSP Position.
 #[allow(dead_code)]
 pub fn pos_to_lsp(p: DocumentPosition) -> Position {
-    Position { line: p.line as u32, character: p.character as u32 }
+    Position {
+        line: p.line as u32,
+        character: p.character as u32,
+    }
 }
 
 #[cfg(test)]
@@ -95,7 +104,10 @@ mod tests {
     #[test]
     fn extracts_ascii_word() {
         let (dm, uri) = mgr_with("let foo = 1\n");
-        let p = Position { line: 0, character: 5 }; // inside "foo"
+        let p = Position {
+            line: 0,
+            character: 5,
+        }; // inside "foo"
         let (w, r) = word_at_position(&uri, p, &dm).unwrap();
         assert_eq!(w, "foo");
         assert_eq!(r, 4..7);
@@ -105,7 +117,10 @@ mod tests {
     fn extracts_cjk_word_no_panic() {
         // Reproduces the crash: cursor in middle of CJK identifier.
         let (dm, uri) = mgr_with("变量 名字 = 1\n");
-        let p = Position { line: 0, character: 1 }; // between 变 and 量
+        let p = Position {
+            line: 0,
+            character: 1,
+        }; // between 变 and 量
         let (w, r) = word_at_position(&uri, p, &dm).unwrap();
         assert_eq!(w, "变量");
         assert_eq!(r, 0..2);
@@ -116,7 +131,10 @@ mod tests {
         let (dm, uri) = mgr_with("变量 名字 = 1\n");
         // line:  变 量 ␣ 名 字 ␣ = ␣ 1
         // idx:    0 1 2 3 4 5 6 7 8
-        let p = Position { line: 0, character: 5 }; // just past 字
+        let p = Position {
+            line: 0,
+            character: 5,
+        }; // just past 字
         let (w, r) = word_at_position(&uri, p, &dm).unwrap();
         assert_eq!(w, "名字");
         assert_eq!(r, 3..5);
@@ -126,7 +144,10 @@ mod tests {
     fn no_word_at_whitespace() {
         let (dm, uri) = mgr_with("变量 名字\n");
         // line: 变 量 ␣ 名 字 → idx 2 is space, no chars around it are non-ident
-        let p = Position { line: 0, character: 2 };
+        let p = Position {
+            line: 0,
+            character: 2,
+        };
         // cursor is between 量(idx1) and ␣(idx2). 量 is on the left, ␣ on right.
         // start: scan left while chars[start-1] is identifier → start=0 (变量 both ident)
         // end:   scan right from 2 → chars[2]=' ' not ident → end=2
@@ -141,7 +162,10 @@ mod tests {
         // indices: 0  1 2 3  4 5 6 7 8 9  10 11 12
         let (dm, uri) = mgr_with("变量 名字 = \"小李\";\n");
         // Place cursor just after the opening quote (idx 9), prefix should end with `"`.
-        let p = Position { line: 0, character: 9 };
+        let p = Position {
+            line: 0,
+            character: 9,
+        };
         let prefix = line_before_cursor(&uri, p, &dm);
         assert_eq!(prefix.chars().count(), 9);
         assert!(prefix.ends_with('"'), "prefix={:?}", prefix);
@@ -150,7 +174,10 @@ mod tests {
     #[test]
     fn line_before_cursor_missing_line_returns_empty() {
         let (dm, uri) = mgr_with("x\n");
-        let p = Position { line: 99, character: 0 };
+        let p = Position {
+            line: 99,
+            character: 0,
+        };
         assert_eq!(line_before_cursor(&uri, p, &dm), "");
     }
 }

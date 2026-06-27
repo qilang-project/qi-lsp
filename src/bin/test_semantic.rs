@@ -46,7 +46,8 @@ fn main() {
 
             // Print diagnostics
             for (i, diagnostic) in diagnostics.iter().enumerate() {
-                println!("{}. {} [{:?}]",
+                println!(
+                    "{}. {} [{:?}]",
                     i + 1,
                     diagnostic.message,
                     diagnostic.severity
@@ -56,7 +57,8 @@ fn main() {
                         println!("   代码: {}", code_str);
                     }
                 }
-                println!("   位置: 行 {}-{}",
+                println!(
+                    "   位置: 行 {}-{}",
                     diagnostic.range.start.line + 1,
                     diagnostic.range.end.line + 1
                 );
@@ -88,7 +90,6 @@ fn main() {
                 println!("  - 未定义符号: {} 个", undefined_symbols);
                 println!("  - 重复声明: {} 个", duplicate_decls);
             }
-
         }
         None => {
             println!("❌ AST 解析失败");
