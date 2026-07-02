@@ -127,7 +127,14 @@ pub fn fs_path_to_uri(path: &str) -> String {
 pub fn find_declaration_in_tree(root: &Path, symbol: &str, skip: &Path) -> Option<(PathBuf, DeclHit)> {
     let mut stack = vec![root.to_path_buf()];
     let mut budget: i32 = 3000;
+    // 目录访问也要预算：不然 root 落在浅层（极端如 `/`）时 .qi 文件稀少、
+    // 文件预算烧不完，read_dir 会把整块磁盘爬穿（测试/CI 直接挂死）。
+    let mut 目录预算: i32 = 2000;
     while let Some(dir) = stack.pop() {
+        目录预算 -= 1;
+        if 目录预算 < 0 {
+            return None;
+        }
         let entries = match std::fs::read_dir(&dir) {
             Ok(e) => e,
             Err(_) => continue,
