@@ -16,7 +16,11 @@ fn main() {
             semantic::analyze_semantics(&uri, &ast, &mut diags, &dm);
             println!("{} 个诊断", diags.len());
             for d in &diags {
-                println!("  [{:?}] {}", d.severity, d.message.lines().next().unwrap_or(""));
+                println!(
+                    "  [{:?}] {}",
+                    d.severity,
+                    d.message.lines().next().unwrap_or("")
+                );
             }
         }
         None => println!("解析失败（无 AST）"),

@@ -88,8 +88,14 @@ fn find_definition(
         if let Some(hit) = crate::navigation::find_declaration(&content, &word) {
             if let Ok(url) = uri.parse::<Uri>() {
                 let range = Range {
-                    start: Position { line: hit.line, character: hit.start_char },
-                    end: Position { line: hit.line, character: hit.end_char },
+                    start: Position {
+                        line: hit.line,
+                        character: hit.start_char,
+                    },
+                    end: Position {
+                        line: hit.line,
+                        character: hit.end_char,
+                    },
                 };
                 return Some(GotoDefinitionResponse::Scalar(Location { uri: url, range }));
             }
@@ -112,8 +118,14 @@ fn find_definition(
             if let Some(hit) = crate::navigation::find_declaration(&content, &word) {
                 if let Ok(url) = other_uri.parse::<Uri>() {
                     let range = Range {
-                        start: Position { line: hit.line, character: hit.start_char },
-                        end: Position { line: hit.line, character: hit.end_char },
+                        start: Position {
+                            line: hit.line,
+                            character: hit.start_char,
+                        },
+                        end: Position {
+                            line: hit.line,
+                            character: hit.end_char,
+                        },
                     };
                     return Some(GotoDefinitionResponse::Scalar(Location { uri: url, range }));
                 }
@@ -127,12 +139,19 @@ fn find_definition(
     if let Some(fs_path) = crate::navigation::uri_to_fs_path(uri) {
         let cur = std::path::Path::new(&fs_path);
         if let Some(dir) = cur.parent() {
-            if let Some((found, hit)) = crate::navigation::find_declaration_in_tree(dir, &word, cur) {
+            if let Some((found, hit)) = crate::navigation::find_declaration_in_tree(dir, &word, cur)
+            {
                 let found_uri = crate::navigation::fs_path_to_uri(&found.to_string_lossy());
                 if let Ok(url) = found_uri.parse::<Uri>() {
                     let range = Range {
-                        start: Position { line: hit.line, character: hit.start_char },
-                        end: Position { line: hit.line, character: hit.end_char },
+                        start: Position {
+                            line: hit.line,
+                            character: hit.start_char,
+                        },
+                        end: Position {
+                            line: hit.line,
+                            character: hit.end_char,
+                        },
                     };
                     return Some(GotoDefinitionResponse::Scalar(Location { uri: url, range }));
                 }

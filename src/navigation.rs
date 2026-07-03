@@ -124,7 +124,11 @@ pub fn fs_path_to_uri(path: &str) -> String {
 /// 跨文件定位：从 `root` 目录起递归扫 `.qi` 文件，找 `symbol` 的声明。
 /// 返回 (文件绝对路径, 命中)。跳过 qi_packages/target/隐藏目录与 `skip`（通常是当前文件）。
 /// 有文件数预算上限，避免在巨大目录里失控。
-pub fn find_declaration_in_tree(root: &Path, symbol: &str, skip: &Path) -> Option<(PathBuf, DeclHit)> {
+pub fn find_declaration_in_tree(
+    root: &Path,
+    symbol: &str,
+    skip: &Path,
+) -> Option<(PathBuf, DeclHit)> {
     let mut stack = vec![root.to_path_buf()];
     let mut budget: i32 = 3000;
     // 目录访问也要预算：不然 root 落在浅层（极端如 `/`）时 .qi 文件稀少、
