@@ -172,7 +172,6 @@ fn get_keyword_hover_info(keyword: &str) -> Option<Hover> {
         ("如果", ("conditional statement", "如果 condition {\n    // then branch\n} 否则 {\n    // else branch\n}\n\nif-else conditional")),
         ("当", ("while loop", "当 condition {\n    // loop body\n}\n\nwhile loop that runs while condition is true")),
         ("对于", ("for loop", "对于 variable 在 range {\n    // loop body\n}\n\nfor loop over a range")),
-        ("循环", ("infinite loop", "循环 {\n    // loop body\n}\n\ninfinite loop")),
         ("返回", ("return statement", "返回 value;\n\nreturns a value from a function")),
         ("结构体", ("struct declaration", "结构体 Name {\n    field: Type,\n}\n\ndeclares a struct type")),
         ("枚举", ("enum declaration", "枚举 Name {\n    Variant1,\n    Variant2,\n}\n\ndeclares an enum type")),

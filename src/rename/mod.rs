@@ -193,14 +193,9 @@ fn is_valid_identifier(name: &str) -> bool {
 }
 
 /// Check if a string is a Qi language keyword
+/// 单一事实源：编译器的关键字表 —— 手抄版漂移出过 可变/接口/使用/无 这种从没存在过的词。
 fn is_qi_keyword(name: &str) -> bool {
-    match name {
-        "包" | "导入" | "导出" | "公开" | "私有" | "可变" | "不可变" | "函数" | "异步函数"
-        | "方法" | "返回" | "等待" | "循环" | "当" | "对于" | "如果" | "否则" | "匹配" | "跳出"
-        | "继续" | "结构体" | "枚举" | "接口" | "实现" | "使用" | "作为" | "整数" | "浮点数"
-        | "字符串" | "布尔" | "字符" | "空" | "真" | "假" | "无" => true,
-        _ => false,
-    }
+    qi_compiler::lexer::keywords::KEYWORDS.is_keyword(name)
 }
 
 /// Check if rename operation is safe

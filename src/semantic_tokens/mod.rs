@@ -197,13 +197,15 @@ fn scan(source: &str) -> Vec<RawToken> {
                         break;
                     }
                 }
-                let token_type = if is_keyword(&word) {
+                // 类型词优先：编译器关键字表把 整数/字符串 也算关键字（它们确实是
+                // 保留字），但语义高亮里它们该是 TYPE 不是 KEYWORD。
+                let token_type = if is_builtin_type(&word) {
+                    TOKEN_TYPE
+                } else if is_keyword(&word) {
                     if word == "函数" || word == "异步函数" {
                         prev_was_func_kw = true;
                     }
                     TOKEN_KEYWORD
-                } else if is_builtin_type(&word) {
-                    TOKEN_TYPE
                 } else if prev_was_func_kw {
                     prev_was_func_kw = false;
                     TOKEN_FUNCTION
@@ -241,51 +243,23 @@ fn is_cjk(c: char) -> bool {
 }
 
 fn is_keyword(word: &str) -> bool {
-    matches!(
-        word,
-        "包" | "导入"
-            | "公开"
-            | "私有"
-            | "作为"
-            | "函数"
-            | "异步函数"
-            | "返回"
-            | "等待"
-            | "变量"
-            | "常量"
-            | "如果"
-            | "否则"
-            | "当"
-            | "对于"
-            | "循环"
-            | "匹配"
-            | "结构体"
-            | "枚举"
-            | "类型"
-            | "真"
-            | "假"
-            | "空"
-    )
+    // 单一事实源：编译器的关键字表（受 qi 仓 关键字表一致性 测试约束）。
+    // 以前这里手抄一份，漂移出过 私有/循环 这类早已不是关键字的词。
+    qi_compiler::lexer::keywords::KEYWORDS.is_keyword(word)
 }
 
 fn is_builtin_type(word: &str) -> bool {
     matches!(
         word,
         "整数"
-            | "长整数"
-            | "短整数"
             | "字节"
             | "浮点数"
             | "布尔"
             | "字符"
             | "字符串"
             | "数组"
-            | "字典"
             | "列表"
-            | "集合"
             | "指针"
-            | "引用"
-            | "可变引用"
             | "未来"
     )
 }
