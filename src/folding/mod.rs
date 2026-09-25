@@ -55,9 +55,13 @@ pub fn compute_folding_ranges(source: &str) -> Vec<FoldingRange> {
     let mut line_idx: u32 = 0;
     let mut in_line_comment = false;
     let mut in_block_comment = false;
-    let mut in_string = false;
-    let mut chars = source.chars().peekable();
-    while let Some(ch) = chars.next() {
+    let all: Vec<char> = source.chars().collect();
+    let n = all.len();
+    let mut i = 0;
+    while i < n {
+        let ch = all[i];
+        let next = all.get(i + 1).copied();
+        i += 1;
         match ch {
             '\n' => {
                 in_line_comment = false;
@@ -65,24 +69,26 @@ pub fn compute_folding_ranges(source: &str) -> Vec<FoldingRange> {
             }
             _ if in_line_comment => {}
             _ if in_block_comment => {
-                if ch == '*' && chars.peek() == Some(&'/') {
-                    chars.next();
+                if ch == '*' && next == Some('/') {
+                    i += 1;
                     in_block_comment = false;
                 }
             }
-            '"' => in_string = !in_string,
-            _ if in_string => {
-                if ch == '\\' {
-                    chars.next();
-                }
+            // 整串跳过，用编译器同一个扫描器：插值洞里可以写字符串字面量，
+            // `"${括("}")}"` 是一个串。按「每个 " 翻转一次」算的话，洞里那个 "}"
+            // 的 } 会被当成代码配对，折叠区间整片错位。串里的换行照样计行号。
+            '"' => {
+                let end = qi_compiler::parser::quoted_string_end(&all, i - 1);
+                line_idx += all[i..end].iter().filter(|&&c| c == '\n').count() as u32;
+                i = end;
             }
-            '/' => match chars.peek() {
-                Some(&'/') => {
-                    chars.next();
+            '/' => match next {
+                Some('/') => {
+                    i += 1;
                     in_line_comment = true;
                 }
-                Some(&'*') => {
-                    chars.next();
+                Some('*') => {
+                    i += 1;
                     in_block_comment = true;
                 }
                 _ => {}
@@ -181,6 +187,20 @@ mod tests {
         let src = "函数 f() {\n  返回 1;\n}\n";
         let r = compute_folding_ranges(src);
         assert!(r.iter().any(|f| f.start_line == 0 && f.end_line == 2));
+    }
+
+    #[test]
+    fn literal_inside_interpolation_hole_does_not_break_folding() {
+        // 洞里的 "}" 若被当成代码，会先把函数的 { 配掉，函数就折叠不了了
+        let src = "函数 f() {\n  打印行(\"${括(\"}\")}\");\n  返回 1;\n}\n";
+        let r = compute_folding_ranges(src);
+        assert!(
+            r.iter().any(|f| f.start_line == 0 && f.end_line == 3),
+            "函数应折叠 0..3，实得 {:?}",
+            r.iter()
+                .map(|f| (f.start_line, f.end_line))
+                .collect::<Vec<_>>()
+        );
     }
 
     #[test]
