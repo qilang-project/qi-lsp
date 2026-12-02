@@ -303,8 +303,7 @@ impl QiLanguageServer {
                 // Send empty response to acknowledge shutdown
                 let response = Response {
                     id: request.id,
-                    result: Some(serde_json::Value::Null),
-                    error: None,
+                    response_result: Ok(serde_json::Value::Null),
                 };
                 self.connection.sender.send(Message::Response(response))?;
             }
@@ -318,8 +317,7 @@ impl QiLanguageServer {
                 };
                 let response = Response {
                     id: request.id,
-                    result: None,
-                    error: Some(error),
+                    response_result: Err(error),
                 };
                 self.connection.sender.send(Message::Response(response))?;
             }
@@ -423,8 +421,7 @@ impl QiLanguageServer {
 
         let response = Response {
             id: request.id,
-            result: Some(serde_json::to_value(result)?),
-            error: None,
+            response_result: Ok(serde_json::to_value(result)?),
         };
 
         self.connection.sender.send(Message::Response(response))?;

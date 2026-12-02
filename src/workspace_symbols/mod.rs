@@ -28,8 +28,7 @@ pub async fn handle_workspace_symbols(
 
     let response = Response {
         id: request.id,
-        result: Some(serde_json::to_value(&symbols)?),
-        error: None,
+        response_result: Ok(serde_json::to_value(&symbols)?),
     };
 
     connection.sender.send(Message::Response(response))?;

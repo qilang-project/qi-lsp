@@ -46,8 +46,7 @@ pub async fn handle_semantic_tokens_full(
 
     let response = Response {
         id: request.id,
-        result: Some(serde_json::to_value(result)?),
-        error: None,
+        response_result: Ok(serde_json::to_value(result)?),
     };
     connection.sender.send(Message::Response(response))?;
     Ok(())

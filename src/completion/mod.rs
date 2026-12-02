@@ -48,8 +48,7 @@ pub async fn handle_completion(
 
     let response = Response {
         id: request.id,
-        result: Some(response_json),
-        error: None,
+        response_result: Ok(response_json),
     };
 
     connection.sender.send(Message::Response(response))?;

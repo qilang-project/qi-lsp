@@ -32,8 +32,7 @@ pub async fn handle_formatting(
             warn!("Document not found for formatting: {}", uri);
             let response = Response {
                 id: request.id,
-                result: Some(serde_json::Value::Null),
-                error: None,
+                response_result: Ok(serde_json::Value::Null),
             };
             connection.sender.send(Message::Response(response))?;
             return Ok(());
@@ -60,8 +59,7 @@ pub async fn handle_formatting(
 
     let response = Response {
         id: request.id,
-        result: Some(serde_json::to_value(vec![text_edit])?),
-        error: None,
+        response_result: Ok(serde_json::to_value(vec![text_edit])?),
     };
 
     connection.sender.send(Message::Response(response))?;
@@ -117,8 +115,7 @@ pub async fn handle_range_formatting(
             warn!("Document not found for range formatting: {}", uri);
             let response = Response {
                 id: request.id,
-                result: Some(serde_json::Value::Null),
-                error: None,
+                response_result: Ok(serde_json::Value::Null),
             };
             connection.sender.send(Message::Response(response))?;
             return Ok(());
@@ -128,8 +125,7 @@ pub async fn handle_range_formatting(
     let Some(sub) = slice_by_range(&content, range) else {
         let response = Response {
             id: request.id,
-            result: Some(serde_json::to_value(Vec::<TextEdit>::new())?),
-            error: None,
+            response_result: Ok(serde_json::to_value(Vec::<TextEdit>::new())?),
         };
         connection.sender.send(Message::Response(response))?;
         return Ok(());
@@ -140,8 +136,7 @@ pub async fn handle_range_formatting(
     let text_edit = TextEdit::new(range, formatted);
     let response = Response {
         id: request.id,
-        result: Some(serde_json::to_value(vec![text_edit])?),
-        error: None,
+        response_result: Ok(serde_json::to_value(vec![text_edit])?),
     };
     connection.sender.send(Message::Response(response))?;
     Ok(())

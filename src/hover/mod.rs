@@ -33,8 +33,7 @@ pub async fn handle_hover(
 
     let response = Response {
         id: request.id,
-        result: Some(serde_json::to_value(hover_info)?),
-        error: None,
+        response_result: Ok(serde_json::to_value(hover_info)?),
     };
 
     connection.sender.send(Message::Response(response))?;

@@ -30,8 +30,7 @@ pub async fn handle_rename(
 
     let response = Response {
         id: request.id,
-        result: Some(serde_json::to_value(workspace_edit)?),
-        error: None,
+        response_result: Ok(serde_json::to_value(workspace_edit)?),
     };
 
     connection.sender.send(Message::Response(response))?;

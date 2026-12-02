@@ -33,8 +33,7 @@ pub async fn handle_folding_range(
 
     let response = Response {
         id: request.id,
-        result: Some(serde_json::to_value(ranges)?),
-        error: None,
+        response_result: Ok(serde_json::to_value(ranges)?),
     };
     connection.sender.send(Message::Response(response))?;
     Ok(())

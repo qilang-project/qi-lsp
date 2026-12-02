@@ -33,8 +33,7 @@ pub async fn handle_definition(
 
     let response = Response {
         id: request.id,
-        result: Some(serde_json::to_value(definition_response)?),
-        error: None,
+        response_result: Ok(serde_json::to_value(definition_response)?),
     };
 
     connection.sender.send(Message::Response(response))?;
